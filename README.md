@@ -2,7 +2,7 @@
 
 Telefonda **yatay ekranda** oynanan, 1850'den başlayan şehir kurma oyunu. Bir valinin yerine geçip boş bir arazide Valilik binasını kurar, kasabanı yollarla, konutlarla, tarlalarla ve çarşılarla büyütürsün. İlham: City Life (şehrin yaşayan dokusu) ve Transport Giant (ekonomi ve lojistik).
 
-**Oyna:** https://mehmetustattsc.github.io/vali/
+**Oyna:** https://meistergames.github.io/vali/
 Telefonda tarayıcı menüsünden "Ana ekrana ekle" ile uygulama gibi kurulur, ilk açılıştan sonra internetsiz de çalışır.
 
 Tasarım belgesi: Claude Docs'taki "Vali — Oyun Tasarım Belgesi".
