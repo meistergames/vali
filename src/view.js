@@ -7,17 +7,17 @@ const C = (h) => new THREE.Color(h);
 const pick = (arr, r) => arr[Math.floor(r * arr.length) % arr.length];
 
 const PAL = {
-  grass: ['#7fb457', '#76aa50', '#89bc5e', '#6fa34b'], forestFloor: '#4f7f3a',
+  grass: ['#86b55e', '#80af58', '#8cba63', '#7caa55'], forestFloor: '#5d8c43',
   bed: '#43605f', bank: '#8c7552', skirt: '#6b5a44', skirtDark: '#4e4132',
   rock: ['#9a9188', '#8e857b', '#a59c90'], snow: '#eef1f2',
   roadDirt: '#b4936a', roadStone: '#a39a86', bridge: '#8a6845', rail: '#6d5134',
-  wall: ['#f2e7cd', '#ecd9b4', '#e2cfa4', '#f6edd8', '#e8dcc0'], roof: ['#b85a38', '#a34a2e', '#c46a3e', '#8c4a34', '#ad5233'],
+  wall: ['#ece0c4', '#e6d4b3', '#dccaa6', '#f0e7d3'], roof: ['#a9553a', '#9b4a33', '#b8673f', '#7f4b3a'],
   wall3: ['#dac5a7', '#cbb391', '#e2cfb2', '#c1ab8c'], roof3: ['#5f5852', '#6c4b3b', '#555e66'],
   comWall: ['#d9cba9', '#cfbc98', '#e3d6ba'], comRoof: ['#5b6b78', '#4f5d68', '#66717a'],
   awning: ['#c0392b', '#2e86c1', '#27ae60', '#d4ac0d', '#8e44ad'],
   timber: '#c9a56f', barn: '#9c3b2e', barnRoof: '#4a3b34', silo: '#c7c2b8', hay: '#d8b85a',
-  stone: '#bdb5a5', waterLit: '#2f9ec4', crimson: '#b0262f', govWall: '#efe6d2', govRoof: '#7b3f2e',
-  leaf: ['#35703a', '#47853e', '#2c6334', '#579a45', '#265c2e', '#6aa84f'], trunk: '#6e4f33',
+  stone: '#bdb5a5', waterLit: '#5aa6d6', crimson: '#b0262f', govWall: '#efe6d2', govRoof: '#7b3f2e',
+  leaf: ['#3f7a3a', '#4c8a3f', '#356b35', '#5a9446', '#2f6431'], trunk: '#6e4f33',
   zone: { 1: '#4cbf6a', 2: '#e6c445', 3: '#4a90e2' },
 };
 // Mevsime göre tarla rengi (ay 0 = Ocak)
@@ -29,23 +29,21 @@ export function createView(canvas, G0) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
   const scene = new THREE.Scene();
-  const sky = C('#bcd9ea');
+  const sky = C('#cfe2ec');
   scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 95, 230);
+  scene.fog = new THREE.Fog(sky, 80, 210);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.3, 400);
 
-  const hemi = new THREE.HemisphereLight('#d8ecff', '#7d6b4a', 0.95);
+  const hemi = new THREE.HemisphereLight('#e6f1ff', '#8a7a5a', 1.15);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight('#ffdfae', 2.55);
+  const sun = new THREE.DirectionalLight('#fff0d4', 2.1);
   sun.castShadow = true;
   const small = Math.min(innerWidth, innerHeight) < 600;
   sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
   sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
   scene.add(sun); scene.add(sun.target);
-  const SUN_DIR = new THREE.Vector3(-0.72, 0.92, 0.38).normalize(); // daha alçak, sıcak: uzun gölgeler
+  const SUN_DIR = new THREE.Vector3(-0.55, 1, 0.35).normalize();
 
   const world = new THREE.Group(); scene.add(world);
   const W = (x) => x - N / 2 + 0.5;               // kare -> dünya
@@ -143,7 +141,7 @@ export function createView(canvas, G0) {
     terrain = new THREE.Mesh(g, lam({ vertexColors: true }));
     terrain.receiveShadow = true; world.add(terrain);
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.computeVertexNormals();
-    water = new THREE.Mesh(wg, new THREE.MeshPhongMaterial({ color: PAL.waterLit, transparent: true, opacity: 0.86, shininess: 160, specular: '#eaf7ff', emissive: '#0d4a63', emissiveIntensity: 0.18 }));
+    water = new THREE.Mesh(wg, new THREE.MeshPhongMaterial({ color: PAL.waterLit, transparent: true, opacity: 0.84, shininess: 90, specular: '#cfe8ff' }));
     water.receiveShadow = true; world.add(water);
   }
 
@@ -350,12 +348,11 @@ export function createView(canvas, G0) {
         const px = W(x) + (r1 - 0.5) * 0.62, pz = W(y) + (r2 - 0.5) * 0.62, s = 0.7 + r3 * 0.6;
         put(P.tTrunk, px, base, pz, 0.06 * s, 0.22 * s, 0.06 * s, 0, PAL.trunk);
         const lc = pick(PAL.leaf, r2);
-        if (r1 > 0.92 && t !== V.T_ROCK) { // servi: ince, uzun
-          put(P.tCone, px, base + 0.16 * s, pz, 0.2 * s, 1.05 * s, 0.2 * s, r1 * 6, '#2c5c33');
-        } else if (r3 < 0.62 || t === V.T_ROCK) { // çam: iki katlı taç
+        if (r1 > 0.92 && t !== V.T_ROCK) put(P.tCone, px, base + 0.16 * s, pz, 0.2 * s, 1.05 * s, 0.2 * s, r1 * 6, '#2f6431');
+        else if (r3 < 0.62 || t === V.T_ROCK) {
           put(P.tCone, px, base + 0.13 * s, pz, 0.5 * s, 0.62 * s, 0.5 * s, r1 * 6, lc);
           put(P.tCone, px, base + 0.48 * s, pz, 0.34 * s, 0.52 * s, 0.34 * s, r2 * 6, lc);
-        } else { // yapraklı: ana taç + yan top
+        } else {
           put(P.tBlob, px, base + 0.16 * s, pz, 0.54 * s, 0.54 * s, 0.54 * s, r1 * 6, lc);
           put(P.tBlob, px + (r1 - 0.5) * 0.22 * s, base + 0.42 * s, pz + (r2 - 0.5) * 0.22 * s, 0.34 * s, 0.34 * s, 0.34 * s, r2 * 6, pick(PAL.leaf, r1));
         }
@@ -448,13 +445,13 @@ export function createView(canvas, G0) {
           const wc = pick(PAL.wall, r), rc = pick(PAL.roof, r2);
           part(P.box, cx, cz, rot, 0, 0, 0.1, 0.46, 0.32, 0.38, wc);
           part(P.roof, cx, cz, rot, 0, 0.32, 0.1, 0.54, 0.22 + r * 0.06, 0.46, rc);
-          part(P.box, cx, cz, rot, -0.1, 0, 0.295, 0.09, 0.18, 0.012, '#4b3a2c'); // kapı
-          part(P.box, cx, cz, rot, 0.12, 0.16, 0.295, 0.09, 0.09, 0.012, r2 > 0.5 ? '#f2d27a' : '#4d6a80'); // pencere
+          part(P.box, cx, cz, rot, -0.1, 0, 0.295, 0.09, 0.18, 0.012, '#4b3a2c');
+          part(P.box, cx, cz, rot, 0.12, 0.16, 0.295, 0.09, 0.09, 0.012, r2 > 0.5 ? '#f2d27a' : '#4d6a80');
           if (r > 0.55) { part(P.box, cx, cz, rot, 0.26, 0, -0.22, 0.2, 0.18, 0.18, pick(PAL.wall, r2)); part(P.roof, cx, cz, rot, 0.26, 0.18, -0.22, 0.24, 0.1, 0.22, rc); }
         } else if (lv === 2) {
           const wc = pick(PAL.wall, r), rc = pick(PAL.roof, r2);
           part(P.box, cx, cz, rot, 0, 0, 0.06, 0.64, 0.56, 0.52, wc);
-          part(P.box, cx, cz, rot, 0, 0.27, 0.06, 0.66, 0.035, 0.54, '#8a6a4a'); // ahşap kat şeridi
+          part(P.box, cx, cz, rot, 0, 0.27, 0.06, 0.66, 0.035, 0.54, '#8a6a4a');
           part(P.roof, cx, cz, rot, 0, 0.56, 0.06, 0.72, 0.28 + r * 0.07, 0.6, rc);
           part(P.box, cx, cz, rot, 0, 0, 0.325, 0.11, 0.24, 0.012, '#4b3a2c');
           for (const wx of [-0.2, 0.2]) for (const wy of [0.14, 0.4]) part(P.box, cx, cz, rot, wx, wy, 0.325, 0.09, 0.11, 0.012, (wx + wy + r) % 1 > 0.55 ? '#f2d27a' : '#4d6a80');
@@ -1183,7 +1180,7 @@ export function createView(canvas, G0) {
     clock += dt;
     if (running) { stepAgents(dt * running); stepTrain(dt * running); stepBoats(dt * running); }
     if (govGroup) govGroup.traverse(o => { if (o.userData.flag) o.rotation.y = Math.sin(clock * 2.2) * 0.25; });
-    if (water) { water.material.opacity = 0.84 + Math.sin(clock * 0.9) * 0.035; water.material.emissiveIntensity = 0.16 + Math.sin(clock * 1.7) * 0.05; }
+    water && (water.material.opacity = 0.8 + Math.sin(clock * 0.9) * 0.04);
     renderer.render(scene, camera);
   }
   function setGame(g) { G = g; N = G.N; syncAll(); cam.tx = 0; cam.tz = 0; placeCamera(); }
