@@ -28,7 +28,7 @@ export function createView(canvas, G0) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const sky = C('#cfe2ec');
   scene.background = sky;
@@ -100,6 +100,19 @@ export function createView(canvas, G0) {
 
   /* ---------- arazi ---------- */
   let terrain = null, water = null;
+  /* Dağlar basamak değil yamaç: köşeler çevredeki kayaların ortalaması (kaya olmayan komşuda yere iner), ortada tepe */
+  const isRock = (x, y) => x >= 0 && y >= 0 && x < N && y < N ? (G.t[y * N + x] === V.T_ROCK ? G.h[y * N + x] : -1) : -2;
+  function cornerH(x, y) {
+    let s = 0, n = 0; for (const [a, b] of [[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]]) { const h = isRock(a, b); if (h === -2) continue; if (h < 0) return 0; s += h; n++; }
+    return n ? s / n * 0.45 * (0.82 + V.hash2(x, y, G.seed + 8) * 0.3) : 0;
+  }
+  const peakH = (x, y) => { const m = Math.max(cornerH(x, y), cornerH(x + 1, y), cornerH(x, y + 1), cornerH(x + 1, y + 1)); return Math.max(G.h[y * N + x] * 0.45 * (0.8 + V.hash2(x, y, G.seed + 9) * 0.25), m * 0.9); };
+  // Kaya karesinde (u,v: -0.5..0.5) yüzey yüksekliği; ağaçlar yamaca oturur
+  function rockY(x, y, u, v) {
+    const m = 2 * Math.max(Math.abs(u), Math.abs(v)); if (m < 1e-3) return peakH(x, y);
+    const eu = u / m + 0.5, ev = v / m + 0.5, a = cornerH(x, y), b = cornerH(x + 1, y), c = cornerH(x, y + 1), d = cornerH(x + 1, y + 1);
+    return peakH(x, y) * (1 - m) + m * ((a * (1 - eu) + b * eu) * (1 - ev) + (c * (1 - eu) + d * eu) * ev);
+  }
   function buildTerrain() {
     if (terrain) { world.remove(terrain); terrain.geometry.dispose(); }
     if (water) { world.remove(water); water.geometry.dispose(); }
@@ -111,9 +124,9 @@ export function createView(canvas, G0) {
     const hOf = (x, y) => {
       if (x < 0 || y < 0 || x >= N || y >= N) return -1.4;
       const i = y * N + x, t = G.t[i];
-      return t === V.T_WATER ? -0.42 : t === V.T_ROCK ? G.h[i] * 0.45 : 0;
+      return t === V.T_WATER ? -0.42 : 0;
     };
-    const cc = new THREE.Color();
+    const cc = new THREE.Color(), grassy = new THREE.Color('#7f8a5c');
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const i = y * N + x, t = G.t[i], h = hOf(x, y), r = V.hash2(x, y, G.seed);
       const x0 = x - N / 2, x1 = x0 + 1, z0 = y - N / 2, z1 = z0 + 1;
@@ -122,17 +135,23 @@ export function createView(canvas, G0) {
       else if (t === V.T_ROCK) cc.set(G.h[i] >= 5 ? PAL.snow : pick(PAL.rock, r)).offsetHSL(0, 0, (r - 0.5) * 0.05);
       else if (t === V.T_FOREST) cc.set(PAL.forestFloor).offsetHSL(0, 0, (r - 0.5) * 0.02);
       else cc.set(PAL.grass[0]).offsetHSL((V.fbm(x / 9, y / 9, G.seed + 31) - 0.5) * 0.04, 0, (V.fbm(x / 6, y / 6, G.seed + 17) - 0.5) * 0.09 + (r - 0.5) * 0.012);
-      quad(x0, h, z0, x0, h, z1, x1, h, z1, x1, h, z0, cc);
+      let hA = h, hB = h, hC = h, hD = h;      // köşeler: (x0,z0) (x1,z0) (x0,z1) (x1,z1)
+      if (t === V.T_ROCK) {
+        hA = cornerH(x, y); hB = cornerH(x + 1, y); hC = cornerH(x, y + 1); hD = cornerH(x + 1, y + 1);
+        const p = peakH(x, y), mx = x0 + 0.5 + (r - 0.5) * 0.3, mz = z0 + 0.5 + (V.hash2(y, x, 3) - 0.5) * 0.3;
+        const tri = (ax, ay, az, bx, by, bz) => { pos.push(ax, ay, az, bx, by, bz, mx, p, mz); const g = Math.min(ay, by) < 0.02 && !G.dep[i] ? grassy : cc; for (let k = 0; k < 3; k++) { const q = k < 2 ? g : cc; col.push(q.r, q.g, q.b); } };
+        tri(x0, hA, z0, x0, hC, z1); tri(x0, hC, z1, x1, hD, z1); tri(x1, hD, z1, x1, hB, z0); tri(x1, hB, z0, x0, hA, z0);
+      } else quad(x0, h, z0, x0, h, z1, x1, h, z1, x1, h, z0, cc);
       // Yan duvarlar: komşu daha alçaksa aşağı iner
-      const side = (nx, ny, ax, az, bx, bz) => {
-        const nh = hOf(nx, ny); if (nh >= h) return;
+      const side = (nx, ny, ax, az, bx, bz, ha, hb) => {
+        const nh = hOf(nx, ny); if (nh >= Math.max(ha, hb)) return;
         const wc = new THREE.Color(t === V.T_ROCK ? '#7d746a' : nh < -1 ? PAL.skirt : PAL.bank);
         if (t === V.T_ROCK) wc.offsetHSL(0, 0, -0.04);
-        quad(bx, h, bz, ax, h, az, ax, nh, az, bx, nh, bz, wc);
+        quad(bx, hb, bz, ax, ha, az, ax, nh, az, bx, nh, bz, wc);
         if (nh < -1) { const dc = new THREE.Color(PAL.skirtDark); quad(bx, -0.9, bz, ax, -0.9, az, ax, -1.4, az, bx, -1.4, bz, dc); }
       };
-      side(x, y - 1, x1, z0, x0, z0); side(x, y + 1, x0, z1, x1, z1);
-      side(x - 1, y, x0, z0, x0, z1); side(x + 1, y, x1, z1, x1, z0);
+      side(x, y - 1, x1, z0, x0, z0, hB, hA); side(x, y + 1, x0, z1, x1, z1, hC, hD);
+      side(x - 1, y, x0, z0, x0, z1, hA, hC); side(x + 1, y, x1, z1, x1, z0, hD, hB);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -143,6 +162,24 @@ export function createView(canvas, G0) {
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.computeVertexNormals();
     water = new THREE.Mesh(wg, new THREE.MeshPhongMaterial({ color: PAL.waterLit, transparent: true, opacity: 0.84, shininess: 90, specular: '#cfe8ff' }));
     water.receiveShadow = true; world.add(water);
+    buildShore();
+  }
+
+  /* Kıyıda sığ su: karaya komşu su karelerinin kenarında açık şerit ve ince köpük */
+  const shoreMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false });
+  function buildShore() {
+    const sh = new THREE.Color('#a9d8dc'), foam = new THREE.Color('#ffffff');
+    flatMesh('shore', shoreMat, (q) => {
+      const land = (x, y) => x >= 0 && y >= 0 && x < N && y < N && G.t[y * N + x] !== V.T_WATER;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        if (G.t[y * N + x] !== V.T_WATER) continue;
+        const x0 = x - N / 2, z0 = y - N / 2, w = 0.3 + V.hash2(x, y, 41) * 0.14;
+        if (land(x, y - 1)) { q(x0, z0, x0 + 1, z0 + w, -0.125, sh); q(x0, z0, x0 + 1, z0 + 0.07, -0.12, foam); }
+        if (land(x, y + 1)) { q(x0, z0 + 1 - w, x0 + 1, z0 + 1, -0.125, sh); q(x0, z0 + 0.93, x0 + 1, z0 + 1, -0.12, foam); }
+        if (land(x - 1, y)) { q(x0, z0, x0 + w, z0 + 1, -0.125, sh); q(x0, z0, x0 + 0.07, z0 + 1, -0.12, foam); }
+        if (land(x + 1, y)) { q(x0 + 1 - w, z0, x0 + 1, z0 + 1, -0.125, sh); q(x0 + 0.93, z0, x0 + 1, z0 + 1, -0.12, foam); }
+      }
+    }).renderOrder = 1;
   }
 
   /* ---------- düz katmanlar: yol, bölge, tarla ---------- */
@@ -344,7 +381,7 @@ export function createView(canvas, G0) {
       else if (t === V.T_ROCK && G.h[i] <= 2 && V.hash2(x, y, G.seed + 4) < 0.25) n = 1;
       for (let k = 0; k < n; k++) {
         const r1 = V.hash2(x * 3 + k, y, 21), r2 = V.hash2(x, y * 3 + k, 22), r3 = V.hash2(x + k, y + k, 23);
-        const base = t === V.T_ROCK ? G.h[i] * 0.45 : 0;
+        const base = t === V.T_ROCK ? rockY(x, y, (r1 - 0.5) * 0.62, (r2 - 0.5) * 0.62) - 0.04 : 0;
         const px = W(x) + (r1 - 0.5) * 0.62, pz = W(y) + (r2 - 0.5) * 0.62, s = 0.7 + r3 * 0.6;
         put(P.tTrunk, px, base, pz, 0.06 * s, 0.22 * s, 0.06 * s, 0, PAL.trunk);
         const lc = pick(PAL.leaf, r2);
@@ -405,6 +442,7 @@ export function createView(canvas, G0) {
   const BK = ['box', 'roof', 'cyl', 'cone', 'pyr', 'blob'];
   function buildBuildings() { drawBuildings(); if (grow(BK)) drawBuildings(); }
   function drawBuildings() {
+    const yrNow = V.yearOf(G);
     for (const k of BK) { P[k].count = 0; P[k].over = 0; }
     for (let i = 0; i < N * N; i++) {
       const z = G.z[i], lv = G.lv[i], sv = G.sv[i];
@@ -440,6 +478,28 @@ export function createView(canvas, G0) {
         for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) part(P.box, cx, cz, rot, a * w * 0.55, 0, 0.05 + b * w * 0.48, 0.03, hgt + 0.12, 0.03, '#8a6a42');
         continue;
       }
+      // Yenilenme: 1935'ten sonra eski evler ve dükkânlar yıllar içinde (her kare kendi zamanında) çağdaş yapıya döner
+      const modern = yrNow >= 1935 + V.hash2(x, y, 91) * 60;
+      const bands = (n, y0, step, bh, w, d, lz, c) => { for (let k = 0; k < n; k++) part(P.box, cx, cz, rot, 0, y0 + k * step, lz, w, bh, d, c); };      // dört cepheyi saran pencere şeridi
+      if (z === V.Z_RES && modern && lv <= 3) {
+        const wc = pick(['#efeae0', '#e4d8c6', '#d9e0e2', '#e8dccb', '#d8cdbd'], r), acc = pick(['#b5654a', '#5b7f8c', '#8a8f5a', '#6b5a4c'], r2);
+        if (lv === 1) {
+          part(P.box, cx, cz, rot, -0.08, 0, 0.06, 0.5, 0.3, 0.44, wc); part(P.roof, cx, cz, rot, -0.08, 0.3, 0.06, 0.58, 0.14, 0.52, pick(['#8e4b38', '#5f6468', '#7a5a4a'], r2));
+          part(P.box, cx, cz, rot, 0.28, 0, 0.1, 0.22, 0.2, 0.34, '#d5cfc4'); part(P.box, cx, cz, rot, 0.28, 0.02, 0.275, 0.16, 0.14, 0.012, '#8d959c');
+          part(P.box, cx, cz, rot, -0.18, 0.11, 0.285, 0.16, 0.11, 0.012, '#5d7d95'); part(P.box, cx, cz, rot, 0.03, 0, 0.285, 0.08, 0.2, 0.012, acc);
+          part(P.cone, cx, cz, rot, -0.38, 0, -0.32, 0.18, 0.34, 0.18, PAL.leaf[1]);
+        } else if (lv === 2) {
+          part(P.box, cx, cz, rot, 0, 0, 0.02, 0.7, 0.6, 0.56, wc); part(P.box, cx, cz, rot, 0, 0.6, 0.02, 0.76, 0.05, 0.62, '#6d6a66');
+          part(P.box, cx, cz, rot, 0.16, 0.65, -0.06, 0.32, 0.18, 0.36, acc);
+          bands(2, 0.14, 0.28, 0.12, 0.712, 0.42, 0.02, '#5d7d95'); for (const xx of [-0.18, 0.16]) for (const yy of [0.13, 0.4]) part(P.box, cx, cz, rot, xx, yy, 0.302, 0.2, 0.13, 0.012, '#4d6a80');
+          part(P.box, cx, cz, rot, -0.18, 0.3, 0.36, 0.28, 0.03, 0.12, '#f2efe8');
+        } else {
+          part(P.box, cx, cz, rot, 0, 0, 0.02, 0.86, 0.98, 0.72, wc); part(P.box, cx, cz, rot, 0, 0.98, 0.02, 0.9, 0.05, 0.76, '#6d6a66'); part(P.box, cx, cz, rot, 0.2, 1.03, -0.1, 0.2, 0.1, 0.2, '#a9a49b');
+          bands(3, 0.12, 0.31, 0.14, 0.872, 0.52, 0.02, '#5d7d95');
+          for (let k = 0; k < 3; k++) { for (const xx of [-0.27, 0.02, 0.29]) part(P.box, cx, cz, rot, xx, 0.12 + k * 0.31, 0.384, 0.17, 0.15, 0.012, '#4d6a80'); if (k) part(P.box, cx, cz, rot, 0.29, 0.06 + k * 0.31, 0.44, 0.24, 0.07, 0.11, acc); }
+        }
+        continue;
+      }
       if (z === V.Z_RES) {
         if (lv === 1) {
           const wc = pick(PAL.wall, r), rc = pick(PAL.roof, r2);
@@ -460,22 +520,26 @@ export function createView(canvas, G0) {
           const wc = pick(PAL.wall3, r), rc = pick(PAL.roof3, r2);
           part(P.box, cx, cz, rot, 0, 0, 0.03, 0.86, 0.86, 0.72, wc);
           part(P.roof, cx, cz, rot, 0, 0.86, 0.03, 0.9, 0.24, 0.76, rc);
-          part(P.box, cx, cz, rot, 0, 0, 0.39, 0.88, 0.07, 0.02, '#a08f75');
+          part(P.box, cx, cz, rot, 0, 0, 0.39, 0.88, 0.07, 0.02, '#a08f75'); part(P.box, cx, cz, rot, 0, 0.43, 0.03, 0.875, 0.03, 0.735, '#a08f75');
+          for (const xx of [-0.28, 0, 0.28]) { part(P.box, cx, cz, rot, xx, 0.54, 0.395, 0.12, 0.18, 0.012, (r * 9 + xx * 4) % 1 > 0.6 ? '#f2d27a' : '#4d6a80'); if (xx) part(P.box, cx, cz, rot, xx, 0.16, 0.395, 0.12, 0.17, 0.012, '#4d6a80'); }
+          part(P.box, cx, cz, rot, 0, 0, 0.395, 0.13, 0.27, 0.014, '#4b3a2c');
           part(P.box, cx, cz, rot, -0.24, 0.92, -0.1, 0.08, 0.24, 0.08, '#6e5d50');
         } else if (lv === 6) {      // gökdelen
           const wc = pick(['#9fb4c4', '#a9bccb', '#8fa6b8', '#b7c6d1'], r);
           part(P.box, cx, cz, rot, 0, 0, 0, 0.84, 4.2, 0.84, wc); part(P.box, cx, cz, rot, 0, 4.2, 0, 0.6, 0.2, 0.6, '#5f6f78');
-          for (let k = 0; k < 12; k++) part(P.box, cx, cz, rot, 0, 0.3 + k * 0.33, 0.425, 0.86, 0.04, 0.012, '#e8eef2');
+          bands(12, 0.24, 0.33, 0.2, 0.856, 0.856, 0, r2 > 0.5 ? '#44606f' : '#3f5566'); part(P.box, cx, cz, rot, 0, 4.4, 0, 0.04, 0.5, 0.04, '#c9ccd0');
+          for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) part(P.box, cx, cz, rot, a * 0.4, 0, b * 0.4, 0.09, 4.2, 0.09, '#e3e8ea');
         } else if (lv === 5) {      // blok apartman
           const wc = pick(['#cfcac0', '#bfb9ae', '#d8d2c4', '#b5b0a8'], r);
           part(P.box, cx, cz, rot, 0, 0, 0.02, 0.9, 2.6, 0.82, wc); part(P.box, cx, cz, rot, 0, 2.6, 0.02, 0.94, 0.05, 0.86, '#55504a');
-          for (let k = 0; k < 7; k++) part(P.box, cx, cz, rot, 0, 0.32 + k * 0.33, 0.43, 0.82, 0.14, 0.012, '#4d6a80');
+          bands(7, 0.32, 0.33, 0.14, 0.912, 0.66, 0.02, '#4d6a80'); bands(7, 0.32, 0.33, 0.14, 0.76, 0.832, 0.02, '#4d6a80');
+          for (let k = 1; k < 7; k++) part(P.box, cx, cz, rot, r2 > 0.5 ? 0.24 : -0.24, 0.26 + k * 0.33, 0.47, 0.3, 0.08, 0.1, pick(['#b5654a', '#d8d2c4', '#6f8a6a', '#8c98a0'], r2 * 3 % 1));
           part(P.box, cx, cz, rot, 0, 0, 0.43, 0.24, 0.24, 0.012, '#3b3a38');
         } else {      // apartman
           const wc = pick(['#d9c7a8', '#c9b7a0', '#b9a48c', '#cfbfae'], r);
           part(P.box, cx, cz, rot, 0, 0, 0.02, 0.88, 1.5, 0.78, wc);
           part(P.box, cx, cz, rot, 0, 1.5, 0.02, 0.93, 0.06, 0.83, '#5a534d');
-          for (const yy of [0.36, 0.74, 1.12]) part(P.box, cx, cz, rot, 0, yy, 0.415, 0.9, 0.035, 0.02, '#8d7c68');
+          for (const yy of [0.36, 0.74, 1.12]) { part(P.box, cx, cz, rot, 0, yy, 0.02, 0.9, 0.035, 0.8, '#8d7c68'); for (const zz of [-0.18, 0.2]) part(P.box, cx, cz, rot, 0, yy + 0.14, zz, 0.888, 0.17, 0.12, '#4d6a80'); }
           for (const yy of [0.5, 0.88, 1.26]) for (const xx of [-0.27, 0, 0.27]) part(P.box, cx, cz, rot, xx, yy, 0.415, 0.13, 0.17, 0.012, '#4d6a80');
           part(P.box, cx, cz, rot, 0, 0, 0.415, 0.2, 0.26, 0.012, '#4b3a2c');
         }
@@ -483,8 +547,28 @@ export function createView(canvas, G0) {
       }
       if (z === V.Z_COM) {
         const wc = pick(PAL.comWall, r), rc = pick(PAL.comRoof, r2), ac = pick(PAL.awning, r * 7);
-        const d = lv === 1 ? [0.6, 0.42, 0.52] : lv === 2 ? [0.8, 0.66, 0.68] : lv === 3 ? [0.88, 1.1, 0.8] : lv === 4 ? [0.9, 1.7, 0.84] : lv === 5 ? [0.94, 2.6, 0.88] : [0.9, 4.2, 0.9];
-        if (lv >= 4) for (let k = 0; k < (lv === 4 ? 3 : lv === 5 ? 6 : 11); k++) part(P.box, cx, cz, rot, 0, 0.55 + k * 0.33, d[2] / 2 + 0.012, d[0] * 0.86, 0.13, 0.012, '#4d6a80');
+        if (lv >= 4 || modern) {
+          if (lv === 6) {          // ofis kulesi: cam gövde, kademeli tepe
+            const gc = pick(['#6f93a8', '#7d9aa5', '#5f8598', '#86a3b5'], r);
+            part(P.box, cx, cz, rot, 0, 0, 0, 0.94, 0.5, 0.94, '#cfd3d4'); part(P.box, cx, cz, rot, 0, 0.5, 0, 0.84, 2.7, 0.84, gc); part(P.box, cx, cz, rot, 0, 3.2, 0, 0.64, 1.0, 0.64, gc); part(P.box, cx, cz, rot, 0, 4.2, 0, 0.36, 0.25, 0.36, '#8d959c');
+            bands(9, 0.72, 0.29, 0.05, 0.856, 0.856, 0, '#dfe7ea'); bands(3, 3.42, 0.29, 0.05, 0.656, 0.656, 0, '#dfe7ea'); bands(1, 0.08, 1, 0.26, 0.952, 0.952, 0, '#3f5566');
+          } else if (lv === 5) {   // mağazalar: geniş vitrin, tabela, cam şeritler
+            part(P.box, cx, cz, rot, 0, 0, 0, 0.94, 2.4, 0.88, pick(['#d9d4c8', '#c9ced0', '#d8c8b4'], r)); part(P.box, cx, cz, rot, 0, 2.4, 0, 0.98, 0.06, 0.92, '#5f6468'); part(P.box, cx, cz, rot, 0.2, 2.46, -0.1, 0.3, 0.16, 0.3, '#a9a49b');
+            bands(6, 0.62, 0.3, 0.16, 0.952, 0.892, 0, '#4d6a80'); bands(1, 0.06, 1, 0.3, 0.952, 0.892, 0, '#8fd0e0'); part(P.box, cx, cz, rot, 0, 0.4, 0.46, 0.9, 0.13, 0.05, ac);
+          } else if (lv === 4) {   // iş hanı: taş cephe, dik pencereler
+            part(P.box, cx, cz, rot, 0, 0, 0, 0.9, 1.62, 0.84, wc); part(P.box, cx, cz, rot, 0, 1.62, 0, 0.98, 0.07, 0.92, '#7d6f5e'); part(P.box, cx, cz, rot, 0, 1.69, 0, 0.8, 0.12, 0.74, modern ? '#5f6468' : rc);
+            for (const yy of [0.56, 0.92, 1.28]) { part(P.box, cx, cz, rot, 0, yy - 0.08, 0, 0.92, 0.03, 0.86, '#a08f75'); for (const xx of [-0.3, -0.1, 0.1, 0.3]) part(P.box, cx, cz, rot, xx, yy, 0.425, 0.1, 0.2, 0.012, '#4d6a80'); for (const zz of [-0.2, 0.2]) part(P.box, cx, cz, rot, 0, yy, zz, 0.908, 0.2, 0.13, '#4d6a80'); }
+            part(P.box, cx, cz, rot, 0, 0.05, 0.425, 0.8, 0.26, 0.014, '#6fa9b8'); part(P.box, cx, cz, rot, 0, 0.36, 0.5, 0.86, 0.03, 0.18, ac);
+          } else {                 // çağdaş dükkân ve çarşı: düz çatı, cam vitrin, ışıklı tabela
+            const [w, hh, dd] = lv === 1 ? [0.66, 0.36, 0.54] : lv === 2 ? [0.84, 0.62, 0.7] : [0.9, 0.98, 0.8], bc = pick(['#e2ddd2', '#cfd6d8', '#dccbb4'], r);
+            part(P.box, cx, cz, rot, 0, 0, 0, w, hh, dd, bc); part(P.box, cx, cz, rot, 0, hh, 0, w + 0.05, 0.05, dd + 0.05, '#5f6468');
+            part(P.box, cx, cz, rot, 0, 0.03, dd / 2 + 0.006, w * 0.88, 0.2, 0.012, '#8fd0e0'); part(P.box, cx, cz, rot, 0, 0.25, dd / 2 + 0.03, w * 0.92, 0.09, 0.06, ac);
+            if (lv > 1) bands(lv - 1, 0.42, 0.29, 0.13, w + 0.012, dd * 0.8, 0, '#4d6a80');
+          }
+          continue;
+        }
+        const d = lv === 1 ? [0.6, 0.42, 0.52] : lv === 2 ? [0.8, 0.66, 0.68] : [0.88, 1.1, 0.8];
+        if (lv >= 2) for (const xx of [-0.24, 0, 0.24]) part(P.box, cx, cz, rot, xx, lv === 2 ? 0.38 : 0.76, d[2] / 2 + 0.026, 0.12, 0.17, 0.012, '#4d6a80');
         part(P.box, cx, cz, rot, 0, 0, 0.02, d[0], d[1], d[2], wc);
         part(P.roof, cx, cz, rot, 0, d[1], 0.02, d[0] + 0.06, lv === 3 ? 0.2 : 0.24, d[2] + 0.06, rc);
         part(P.box, cx, cz, rot, 0, 0.26, d[2] / 2 + 0.1, d[0] * 0.9, 0.035, 0.2, ac);

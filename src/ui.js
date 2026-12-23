@@ -302,13 +302,16 @@ function tutorialHint() {
   if (T.P >= 60 && !c.zones[3].length) return 'Kasaba büyüyor: yol kenarına Ticaret (mavi) alanı çiz.';
   if (G.motorEntry && !c.motorOut) return 'Batı kenarındaki otoyolu şehrin yollarına bağla.';
   if (G.fx && G.fx.rail && !c.railOut) return 'Ulaşım menüsünden Ray seç: istasyonu batıdaki ana demiryolu hattına bağla.';
-  if (G.proj && !G.proj.site) return `Görev: ${VL.PROJECTS[G.proj.i].name}. Üretim menüsünden kaynak topla ve Görev panelinden şantiye kur.`;
+  if (VL.yearOf(G) >= 1925 && T.P > 1500 && G.rq && c.roads > 60 && c.roadW / c.roads < 1.3) return 'Yolların çoğu hâlâ toprak: Şehir › Altyapı sekmesinden hepsini tek dokunuşla yükselt.';
+  if (G.proj && !G.proj.site) return `Görev: ${VL.projOf(G).name}. Üretim menüsünden kaynak topla ve Görev panelinden şantiye kur.`;
   return '';
 }
 function showHint() {
   const h = $('#hint');
-  const text = hintOverride || (tool !== 'pan' && G.gov ? TOOL_INFO[tool].tip : '') || tutorialHint();
-  h.innerHTML = text; h.hidden = !text;
+  let text = hintOverride || (tool !== 'pan' && G.gov ? TOOL_INFO[tool].tip : ''); const tut = text ? '' : tutorialHint();
+  if (tut && !(G.flags && G.flags['h:' + tut.slice(0, 24)])) text = tut;
+  h.innerHTML = text + (text && text === tut && G.gov ? '<button class="hx" aria-label="Bu ipucunu kapat">' + ico('close') + '</button>' : ''); h.hidden = !text;
+  const x = h.querySelector('.hx'); if (x) x.onclick = () => { G.flags['h:' + tut.slice(0, 24)] = 1; showHint(); };
 }
 
 /* ---------- üst şerit ---------- */
@@ -318,13 +321,14 @@ function updateHud(force) {
   const key = [G.day, Math.round(G.money), T.P, Math.round(VL.avgHap(G)), speed].join('|');
   if (!force && key === hudCache) return; hudCache = key;
   $('#date').textContent = VL.dateText(G);
-  const pj = $('#projb'); pj.hidden = !G.proj && !G.done.length;
-  if (G.proj) { const p = VL.PROJECTS[G.proj.i]; let a = 0, b = 0; for (const k in p.needs) { a += G.proj.got[k]; b += p.needs[k]; } pj.querySelector('b').textContent = '%' + Math.floor(a / b * 100); pj.classList.toggle('alert', !G.proj.site || !!G.proj.late); }
+  const pj = $('#projb'); pj.hidden = !G.proj && !G.done.length && !G.req;
+  if (G.proj) { const p = VL.projOf(G); let a = 0, b = 0; for (const k in p.needs) { a += G.proj.got[k]; b += p.needs[k]; } pj.querySelector('b').textContent = '%' + Math.floor(a / b * 100); pj.classList.toggle('alert', !G.proj.site || !!G.proj.late); }
   else { pj.querySelector('b').textContent = G.done.length + '✓'; pj.classList.remove('alert'); }
+  pj.classList.toggle('req', !!G.req);
   $('#tools .t-gov').hidden = !!G.gov;
   $('#money b').textContent = short(G.money);
   const net = G.last.net || 0;
-  const sm = $('#money small'); sm.textContent = G.gov ? sgnS(net) + '/ay' : ''; sm.className = net < 0 ? 'neg' : 'pos';
+  const sm = $('#money small'); const st = sgnS(net); sm.textContent = G.gov ? st + (st.length > 5 ? '' : '/ay') : ''; sm.className = net < 0 ? 'neg' : 'pos';
   $('#money').classList.toggle('debt', G.money < 0);
   $('#popb b').textContent = fmt(T.P);
   const h = Math.round(VL.avgHap(G)); $('#hapb b').textContent = T.P ? '%' + h : '—';
@@ -357,7 +361,7 @@ function closePanel() { panelKind = null; $('#panel').hidden = true; $('#app').c
 function renderPanel() {
   const head = $('#panel h2'), body = $('#panel .body'), keep = body.scrollTop, same = body.dataset.kind === panelKind + (panelKind === 'city' ? cityTab : '');
   if (panelKind === 'budget') { head.textContent = 'Bütçe'; body.innerHTML = budgetHtml(); bindBudget(); }
-  else if (panelKind === 'city') { head.textContent = 'Şehir'; body.innerHTML = cityHtml(); body.querySelector('.tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { cityTab = b.dataset.tab; renderPanel(); } }; const j = $('#gJam'); if (j) j.onclick = () => { overlayPinned = overlayPinned === 'traffic' ? false : 'traffic'; setTool(tool); renderPanel(); }; bindAmbar((r) => { if (r.err) toast(r.err); updateHud(true); renderPanel(); }); }
+  else if (panelKind === 'city') { head.textContent = 'Şehir'; body.innerHTML = cityHtml(); body.querySelector('.tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { cityTab = b.dataset.tab; renderPanel(); } }; const j = $('#gJam'); if (j) j.onclick = () => { overlayPinned = overlayPinned === 'traffic' ? false : 'traffic'; setTool(tool); renderPanel(); }; bindAmbar((r) => { if (r.err) toast(r.err); updateHud(true); renderPanel(); }); const rb = $('#gRoads'); if (rb) rb.onclick = () => { const r = VL.bulkRoad(G, true); if (r && r.err) toast(r.err); else { view.syncBuild(); toast('Yollar yükseltildi.'); } updateHud(true); renderPanel(); }; }
   else if (panelKind === 'game') { head.textContent = 'Menü'; body.innerHTML = gameHtml(); bindGame(); }
   else if (panelKind === 'proj') {
     head.textContent = 'Görev ve kaynaklar'; body.innerHTML = projHtml(); const b = $('#gSite'); if (b) b.onclick = () => { closePanel(); setTool('site'); };
@@ -390,8 +394,9 @@ function budgetHtml() {
   return `<p class="lead">Geçen ayın hesabı. Vergi oranını buradan değiştirebilirsin.</p>
   <h3>Gelir</h3>
   ${row('Çiftçilerden vergi', v(i.taxC || 0))}${row('İşçilerden vergi', v(i.taxI || 0))}${row('Esnaf, eğitimli ve varlıklılardan', v((i.taxE || 0) + (i.taxO || 0) + (i.taxV || 0)))}${row('Ticaret vergisi', v(i.taxCom || 0))}${row('Gıda satışı', v(i.trade || 0))}${row('Kaynak satışı', v(i.sales || 0))}${row('Ziyaretçi geliri', v(i.tourism || 0))}${row('Hipodrom ve stadyum biletleri', v(i.tickets || 0))}${row('Fabrika ve teknopark geliri', v(i.factory || 0))}
+  ${G.sat && G.sat.goods < 0.75 ? `<p class="note">Pazar doydu: imalat, kurulu gücün %${Math.round(G.sat.goods * 100)}’i kadar kazandırıyor. Nüfus ve bölge talebi arttıkça pazar büyür.</p>` : ''}
   <h3>Gider</h3>
-  ${row('Yol, ray ve set bakımı', v(-(e.roads || 0)))}${row('Köprüler', v(-(e.bridges || 0)))}${row('Valilik', v(-(e.gov || 0)))}${row('Hizmet binaları', v(-((e.services || 0) + (e.fountains || 0))))}${e.import ? row('Kaynak alımı', v(-e.import)) : ''}${e.loan ? row('Kredi taksiti', v(-e.loan)) : ''}
+  ${row('Yol, ray ve set bakımı', v(-(e.roads || 0)))}${row('Köprüler', v(-(e.bridges || 0)))}${row('Valilik', v(-(e.gov || 0)))}${row('Hizmet binaları', v(-((e.services || 0) + (e.fountains || 0))))}${e.city ? row('Şehir idaresi (temizlik, aydınlatma, memur)', v(-e.city)) : ''}${e.import ? row('Kaynak alımı', v(-e.import)) : ''}${e.loan ? row('Kredi taksiti', v(-e.loan)) : ''}
   ${row('Aylık net', sgn(L.net || 0) + ' ', (L.net || 0) < 0 ? 'total neg' : 'total')}
   <h3>Vergi oranı <output id="taxOut">%${G.taxRate}</output></h3>
   <div class="taxrow"><button class="taxb" data-d="-1" aria-label="Azalt">−</button><input id="tax" type="range" min="0" max="${VL.B.maxTax}" step="1" value="${G.taxRate}"><button class="taxb" data-d="1" aria-label="Artır">+</button></div>
@@ -444,7 +449,7 @@ function bindBudget() {
   const p = $('#loanPay'); if (p) p.onclick = () => done(VL.payLoan(G));
 }
 
-const FACTOR = { base: 'Temel', water: 'Su', jobs: 'İş', tax: 'Vergi', food: 'Gıda', market: 'Pazar', safety: 'Asayiş', health: 'Sağlık', edu: 'Eğitim', square: 'Meydan', fun: 'Eğlence', transit: 'Ulaşım', traffic: 'Trafik', power: 'Elektrik', waste: 'Çöp', army: 'Ordu', dirt: 'Maden tozu', event: 'Afet', gov: 'Valilik' };
+const FACTOR = { base: 'Temel', water: 'Su', jobs: 'İş', tax: 'Vergi', food: 'Gıda', market: 'Pazar', safety: 'Asayiş', health: 'Sağlık', edu: 'Eğitim', square: 'Meydan', fun: 'Eğlence', transit: 'Ulaşım', traffic: 'Trafik', power: 'Elektrik', waste: 'Çöp', army: 'Ordu', dirt: 'Maden tozu', event: 'Afet', gov: 'Valilik', expect: 'Beklenti', debt: 'Borç', req: 'Söz' };
 const GDESC = {
   c: 'Tarlalarda çalışır.',
   i: 'Ocak, maden, fabrika, liman ve hizmet binalarında çalışır.',
@@ -456,7 +461,7 @@ function cityHtml() {
   const T = VL.totals(G);
   const grp = (g, name, jobs) => {
     const n = G.grp[g] || 0, un = Math.max(0, n - jobs), f = G.hf[g] || {};
-    const fs = Object.keys(FACTOR).filter(k => f[k] != null && k !== 'base').map(k => `<span class="chip ${f[k] < 0 ? 'neg' : f[k] > 0 ? 'pos' : ''}">${FACTOR[k]} ${f[k] > 0 ? '+' : ''}${f[k]}</span>`).join('');
+    const fs = Object.keys(FACTOR).filter(k => f[k] != null && k !== 'base' && !(['debt', 'req', 'expect', 'event'].includes(k) && !f[k])).map(k => `<span class="chip ${f[k] < 0 ? 'neg' : f[k] > 0 ? 'pos' : ''}">${FACTOR[k]} ${f[k] > 0 ? '+' : ''}${f[k]}</span>`).join('');
     return `<div class="grp"><div class="grp-h"><b>${name}</b><span>${fmt(n)} kişi</span><span class="mood">%${Math.round(G.hap[g] == null ? 60 : G.hap[g])}</span></div>
       <p class="note small">${GDESC[g]}</p>${row(g === 'v' ? 'Uygun konak ve apartman yeri' : 'Geçindiren iş', fmt(jobs))}${row(g === 'v' ? 'Yersiz' : 'İşsiz', fmt(un), un > 0 ? 'neg' : '')}${g !== 'v' && jobs > n ? row('Boş iş', fmt(jobs - n), 'pos') + `<p class="note small">Bu işler için göç bekleniyor: boş konut oldukça her ay yeni aileler gelir.</p>` : ''}
       <div class="chips">${fs || '<span class="note">Ay sonunda hesaplanır</span>'}</div></div>`;
@@ -464,22 +469,40 @@ function cityHtml() {
   const dem = (d) => d > 2 ? 'Yüksek' : d > 0 ? 'Var' : d > -6 ? 'Dengede' : 'Yok';
   const tabs = [['pop', 'Nüfus'], ['prod', 'Üretim'], ['infra', 'Altyapı'], ['dem', 'Talep']];
   let h = `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${k === cityTab ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-  if (cityTab === 'pop') h += row('Toplam nüfus', fmt(T.P)) + row('Ortalama memnuniyet', '%' + Math.round(VL.avgHap(G))) + row('Boş konut', fmt(T.free)) +
+  if (cityTab === 'pop') h += row('Toplam nüfus', fmt(T.P)) + row('Ortalama memnuniyet', '%' + Math.round(VL.avgHap(G))) + ((G.hf.i || {}).expect < 0 ? `<p class="note small">Şehir büyüdükçe ve çağ ilerledikçe halk daha çok hizmet bekler (Beklenti ${G.hf.i.expect}).</p>` : '') + row('Boş konut', fmt(T.free)) +
     VL.GRP.filter(g => G.grp[g] || T.jobs[g]).map(g => grp(g, VL.GRP_NAME[g], T.jobs[g])).join('');
   else if (cityTab === 'prod') h += `<h3>Gıda (aylık)</h3>${row('Üretim', fmt(G.food.prod))}${T.fish ? row('Balık ve hayvancılık', fmt(T.fish)) : ''}${row('Tüketim', fmt(G.food.cons))}${row(G.food.net >= 0 ? 'Fazla (satılır)' : 'Açık', sgn(G.food.net), G.food.net < 0 ? 'neg' : '')}` + storeHtml();
   else if (cityTab === 'infra') h += (T.yr >= 1890 ? '<h3>Elektrik ve çöp</h3>' + row('Elektrik (üretim / tüketim)', fmt(T.pcap) + ' / ' + fmt(T.puse), T.power < 0.9 ? 'neg' : '') + row('Çöp toplama', '%' + Math.round(T.waste * 100), T.waste < 0.9 && T.yr >= 1900 ? 'neg' : '') : '<p class="note">Elektrik ve çöp 1890’dan sonra önem kazanır.</p>') +
     '<h3>Hizmet kapsamı (halkın yüzde kaçı)</h3>' + [['water', 'Su'], ['police', 'Asayiş'], ['fire', 'İtfaiye'], ['school', 'Eğitim'], ['clinic', 'Sağlık'], ['transit', 'Ulaşım'], ['square', 'Meydan'], ['fun', 'Eğlence']].map(([k, n]) => row(n, '%' + Math.round((T.cov[k] || 0) * 100), (T.cov[k] || 0) < 0.6 ? 'neg' : '')).join('') +
-    '<h3>Trafik</h3>' + row('Sıkışık yollar', '%' + Math.round(((G.tr || {}).jammed || 0) * 100), ((G.tr || {}).jammed || 0) > 0.15 ? 'neg' : '') + row('Trafikten etkilenen halk', '%' + Math.round(((G.tr || {}).pen || 0) * 100)) + `<button class="wide ${overlayPinned === 'traffic' ? 'on' : ''}" id="gJam">${ico('layers')} Trafik katmanı</button><p class="note">Şehir büyüdükçe yolculuklar uzar ve yollar dolar. Çözüm: yolları yükselt (Ulaşım › Yol yükselt: parke, asfalt, bulvar), ara yol aç, toplu taşıma ve metro kur. Otomobil 1910’dan sonra yayılır.</p>` + riskHtml();
+    '<h3>Trafik</h3>' + row('Sıkışık yollar', '%' + Math.round(((G.tr || {}).jammed || 0) * 100), ((G.tr || {}).jammed || 0) > 0.15 ? 'neg' : '') + row('Trafikten etkilenen halk', '%' + Math.round(((G.tr || {}).pen || 0) * 100)) + `<button class="wide ${overlayPinned === 'traffic' ? 'on' : ''}" id="gJam">${ico('layers')} Trafik katmanı</button>${bulkHtml()}<p class="note">Şehir büyüdükçe yolculuklar uzar ve yollar dolar. Çözüm: yolları yükselt (Ulaşım › Yol yükselt: parke, asfalt, bulvar), ara yol aç, toplu taşıma ve metro kur. Otomobil 1910’dan sonra yayılır.</p>` + riskHtml();
   else h += `<h3>Talep</h3>${row('Konut', dem(T.dRes))}${row('Tarla', dem(T.dFarm))}${row('Ticaret', dem(T.dCom))}${row('Bölgenin talebi', T.outside ? fmt(G.reg) : 'Dış yol yok', T.outside ? '' : 'neg')}
     <p class="note">Bölge talebi, çevredeki köy ve kasabaların ürünlerine ilgisidir. Memnun ve iyi bağlantılı bir şehirde zamanla artar.</p>`;
   return h;
 }
 
 /* Görev paneli: aktif görev, teslimat, ambar ve üretim */
+// Dönemin en iyi sınıfının altında kalan bütün yolları tek dokunuşla bir sınıf yükselt
+function bulkHtml() {
+  const b = VL.bulkRoad(G); if (!b || !b.n) return '';
+  return `<button class="wide" id="gRoads" ${G.money < b.cost ? 'disabled' : ''}>${ico('up')} Eski yolları yükselt: ${b.name} · ${fmt(b.n)} kare · ${fmt(b.cost)}</button>`;
+}
+function reqHtml() {
+  const R = G.req; if (!R) return '';
+  const [what, how] = VL.REQ[R.k], cv = VL.totals(G).cov[R.k] || 0, left = Math.max(0, Math.ceil((R.due - G.day) / 30));
+  return `<div class="grp"><div class="grp-h"><b>Halkın talebi</b><span class="mood">${left} ay</span></div><p class="note">${VL.GRP_NAME[R.g]} ${what} istiyor. ${how} kur; halkın %${Math.round(R.goal * 100)}’i kapsansın.</p>
+    <div class="bar"><span>Kapsam</span><i style="--f:${Math.min(1, cv / R.goal)}"></i><b>%${Math.round(cv * 100)} / %${Math.round(R.goal * 100)}</b></div><p class="note"><b>Ödül:</b> bağış, itibar +4 ve iki yıl memnuniyet. Karşılanmazsa itibar düşer.</p></div>`;
+}
+function karneHtml() {
+  const K = G.karne || []; if (!K.length) return '';
+  const k = K[K.length - 1], P = k.parts, n = { grow: 'Büyüme', hap: 'Memnuniyet', svc: 'Hizmet', money: 'Hazine', proj: 'Görevler' };
+  return `<h3>Valilik karnesi ${k.y} <span>not ${k.note}</span></h3>` + Object.keys(n).map(x => `<div class="bar"><span>${n[x]}</span><i style="--f:${P[x]}"></i><b>%${Math.round(P[x] * 100)}</b></div>`).join('') +
+    (K.length > 1 ? `<p class="note">Önceki notlar: ${K.slice(0, -1).slice(-8).map(x => x.y + ' ' + x.note).join(' · ')}</p>` : '') + '<p class="note">Merkez on yılda bir şehre not verir; A, B ve C ödenek getirir.</p>';
+}
+function newsHtml() { const L = G.log || []; return L.length ? '<h3>Son haberler</h3>' + L.slice(-8).reverse().map(m => `<p class="news"><b>${m.t}</b> ${m.x}</p>`).join('') : ''; }
 function projHtml() {
-  let h = '';
+  let h = reqHtml();
   if (G.proj) {
-    const P = G.proj, p = VL.PROJECTS[P.i];
+    const P = G.proj, p = VL.projOf(G);
     const left = Math.max(0, P.due - G.day), ly = Math.floor(left / 360), lm = Math.floor((left % 360) / 30);
     h += `<div class="grp"><div class="grp-h"><b>${p.name}</b><span class="mood ${P.late ? 'neg' : ''}">${P.late ? 'Süre doldu' : ly + ' yıl ' + lm + ' ay'}</span></div>
       <p class="note">${p.desc}</p>`;
@@ -497,7 +520,7 @@ function projHtml() {
     const p = VL.PROJECTS[G.projNext];
     h += `<p class="lead">Sıradaki görev ${p.year}${VL.yearOf(G) >= p.year ? ' (şehir dış yola bağlanınca)' : ''}: <b>${p.name}</b>. ${p.desc}</p>`;
   } else h += '<p class="lead">Bu dönemin bütün görevleri bitti.</p>';
-  h += storeHtml();
+  h += karneHtml() + storeHtml() + newsHtml();
   if (G.done.length) h += '<h3>Biten görevler</h3>' + G.done.map(d => row(VL.PROJECTS.find(p => p.id === d.id).name, d.pre ? 'önceki dönem' : d.year + (d.late ? ' · geç' : ''))).join('');
   return h;
 }
@@ -528,8 +551,11 @@ function openFlyout(g, btn) {
   if (!f.hidden && f.dataset.g === g) { closeFlyout(); return; }
   f.dataset.g = g;
   const P = VL.totals(G).P;
-  f.classList.toggle('two', GROUPS[g].length > 5);
-  f.innerHTML = GROUPS[g].map(k => {
+  // Çok ilerideki (30 yıldan uzak) binalar listeyi kalabalıklaştırmasın; açılmamış olanlar sonda durur
+  const yr = VL.yearOf(G), far = (k) => { const d = VL.SVD[k]; return d && d.year ? d.year - yr : 0; };
+  const items = GROUPS[g].filter(k => far(k) <= 30).sort((a, b) => (far(a) > 0) - (far(b) > 0));
+  f.classList.toggle('two', items.length > 5);
+  f.innerHTML = items.map(k => {
     const d = VL.SVD[k], railLock = (k === 'rail' || (d && d.needRail)) && !(G.fx && G.fx.rail), portLock = k === 'pier' && !VL.cache(G).cnt.port;
     const yearLock = d && d.year && VL.yearOf(G) < d.year;
     const have = d && d.unique && VL.cache(G).cnt[k];
@@ -680,7 +706,8 @@ function toast(text) {
 }
 function drainMessages() {
   let month = false;
-  for (const m of G.msgs) { if (m.k === 'month') month = true; else toast(m.text); }
+  for (const m of G.msgs) { if (m.k === 'month') { month = true; continue; } toast(m.text); (G.log = G.log || []).push({ t: VL.dateText(G), x: m.text }); }
+  if (G.log && G.log.length > 30) G.log.splice(0, G.log.length - 30);
   G.msgs.length = 0;
   if (month) { save(); showHint(); }
 }

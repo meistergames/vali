@@ -63,6 +63,12 @@ const B = {
   ambar: [600, 2000, 5000, 15000, 50000, 150000, 500000, 1500000, 5000000, 15000000, 50000000, 100000000],
   ambarCost: 0.4,                    // bedel = yeni kapasite × 0,4                 // görevin hazine payından ayda aktarılan en çok para
   taxNeutral: 10,
+  /* Pazar doygunluğu: satılan mal pazarın büyüklüğüne yaklaştıkça her yeni işyeri daha az kazandırır.
+     goods: imalat, food: gıda satışı, res: kaynak satışı. [taban, kişi başı, bölge talebi başına] */
+  market: { goods: [120, 0.22, 0.4], food: [200, 0, 0.3], res: [250, 0, 0.35] },
+  cityCost: 0.24,                    // büyük şehrin kişi başı idare gideri (temizlik, aydınlatma, memur); 600 kişiden sonra kademeli
+  expect: { size: 26, era: 12 },     // şehir büyüdükçe ve çağ ilerledikçe halkın beklentisi artar (memnuniyetten düşülür)
+  growth: { base: 16, per: 0.012 },  // bir ayda en çok gelen kişi
   traffic: { cap: 34, win: 3 },       // toprak yol karesi başına taşınabilen yolculuk; yoğunluk 7×7 pencerede ölçülür
   /* Yol sınıfları: şehir büyüdükçe yollar yükseltilir. cap: taşıma kapasitesi çarpanı, up: bakım çarpanı, cost: kare başına yükseltme */
   roadGrade: [
@@ -226,6 +232,9 @@ const PROJECTS = [
   { id: 'forest', year: 2061, name: 'Kent ormanı', desc: 'Şehrin ortasına büyük bir orman ve gök bahçeleri kazandır.', needs: { kereste: 1500, cimento: 1200, para: 80000 }, years: 6, reward: 'Şehrin büyük bölümünde kalıcı memnuniyet.' },
 ];
 
+/* Şu anki görev; ihtiyaçları şehrin görev başındaki büyüklüğüne göre (eski kayıtlarda sabit) */
+const projOf = (G) => G.proj ? Object.assign({}, PROJECTS[G.proj.i], G.proj.needs ? { needs: G.proj.needs } : {}) : null;
+
 /* ---------- yardımcılar ---------- */
 function rng(G) { // mulberry32, durum G.rs içinde: kayıt yeniden yüklenince aynı sonuçlar
   let t = (G.rs = (G.rs + 0x6D2B79F5) | 0);
@@ -268,7 +277,7 @@ function newGame(opts) {
     t: z(), h: z(), r: z(), rq: z(), z: z(), lv: z(), pg: z(), pop: z(), sv: z(), dep: z(),
     gov: null, multi: [], grp: { c: 0, i: 0, e: 0, o: 0, v: 0 }, hap: { c: 60, i: 60, e: 60, o: 60, v: 60 }, hf: { c: {}, i: {}, e: {}, o: {}, v: {} },
     imm: 0, out: 0, born: 0, reg: B.regStart, food: { prod: 0, cons: 0, net: 0 },
-    res: { kereste: 0, tas: 0, komur: 0, demir: 0 }, made: {}, sold: {},
+    res: { kereste: 0, tas: 0, komur: 0, demir: 0, cimento: 0 }, made: {}, sold: {},
     proj: null, projNext: 0, done: [], itibar: 50, fx: {}, rl: z(), mark: {}, opt: { disasters: true }, tv: 0, ev: null, risk: {},
     last: { inc: {}, exp: {}, net: 0 }, hist: [], flags: {}, msgs: [],
   };
@@ -617,7 +626,7 @@ function upgradeAmbar(G) {
 /* Görev için elindekini hemen yatır (aylık taşıma sınırı olmadan). Para her zaman; kaynaklar yola bağlı şantiye varsa. */
 function invest(G, which) {
   const P = G.proj; if (!P) return { err: 'Şu an görev yok.' };
-  const p = PROJECTS[P.i], c = cache(G), m = G.multi.find(q => q.k === S_SITE);
+  const p = projOf(G), c = cache(G), m = G.multi.find(q => q.k === S_SITE);
   const linked = !!(m && multiTiles(G, m).some(j => c.served[j]));
   const out = {}; let any = false;
   for (const k in p.needs) {
@@ -872,7 +881,7 @@ function autoRoads(G, x0, y0, x1, y1) {
 }
 
 /* Hipodromun aylık bilet geliri: şehir ve çevre büyüdükçe artar */
-function hippoIncome(G, c, P) { const h = B.hippo; return c.hippos ? c.hippos * (h.base + Math.sqrt(P) * h.perRoot + G.reg * h.perReg) : 0; }
+function hippoIncome(G, c, P) { const h = B.hippo; return c.hippos ? c.hippos * (h.base + Math.sqrt(P) * h.perRoot + (Math.min(G.reg, 1000) + Math.max(0, G.reg - 1000) * 0.25) * h.perReg) : 0; }
 
 /* Seviye: tek kareli yapıda karenin, çok karelide sol üst karenin numarasıyla tutulur */
 function lvOf(G, i) { return (G.up && G.up[i]) || 1; }
@@ -1056,7 +1065,8 @@ function migrate(G, T) {
   const P = T.P;
   // Gelenler: dış bağlantı, boş konut ve iş ya da toprak arayan aileler
   if (T.outside && T.free > 0 && avgHap(G) > 30) {
-    const monthly = Math.min(T.free, T.vacAll * 0.7 + 2.5 + Math.max(0, avgHap(G) - 50) * 0.08 * Math.sqrt(P + 16));
+    const lim = (B.growth.base + P * B.growth.per) * (1 + 1.5 * ramp(yearOf(G), 1950, 2020));      // ulaşım geliştikçe göç hızlanır
+    const monthly = Math.min(T.free, lim, T.vacAll * 0.7 + 2.5 + Math.max(0, avgHap(G) - 50) * 0.08 * Math.sqrt(P + 16));
     G.imm += monthly / DAYS_PER_MONTH;
   } else G.imm *= 0.9;
   // Doğal artış: 1850'de yılda yaklaşık %1
@@ -1132,7 +1142,7 @@ function monthEnd(G) {
     G.flags.noCoal = had ? 0 : 1;
   } else G.flags.noCoal = 0;
   // Fabrikalar, görev şantiyesinin bu ay alacağı payı ambarda bırakır: önce görev, sonra fabrika
-  const pj = G.proj && G.proj.site ? PROJECTS[G.proj.i] : null;
+  const pj = G.proj && G.proj.site ? projOf(G) : null;
   const rsv = (k) => pj && pj.needs[k] ? Math.max(0, Math.min(pj.needs[k] - (G.proj.got[k] || 0), B.deliverPerMonth * (c.railOut ? 2 : 1))) : 0;
   // Fabrikalar (seviyeye göre ağırlıklı birim): hammadde yettiği oranda tam gelir
   // Hammadde işleyen yerler: önce ambar, eksik kalan dışarıdan alınır (demiryolu/liman/karayolu)
@@ -1151,7 +1161,8 @@ function monthEnd(G) {
   const frac = fu ? fedOf('factory') : 0;
   const techInc = (A.tech || 0) * 500 * (0.4 + 0.6 * T.power) * sf('tech');
   const workInc = (A.atolye || 0) * SVD.atolye.inc * sf('atolye') + (A.marangoz || 0) * SVD.marangoz.inc * fedOf('marangoz') * sf('marangoz') + (A.dokum || 0) * SVD.dokum.inc * fedOf('dokum') * sf('dokum') + ((A.sanayi || 0) * SVD.sanayi.inc * sf('sanayi') + (A.lojistik || 0) * SVD.lojistik.inc * sf('lojistik')) * (0.4 + 0.6 * T.power);
-  const facInc = workInc + techInc + (G.fx.osb ? 1.5 : 1) * B.factory.income * fu * sf('factory') * (0.3 + 0.7 * T.power) * (0.4 + 0.6 * frac);
+  const mkt = (k, v) => { const [a, p, q] = B.market[k], m = (a + P * p * (1 + ramp(T.yr, 1950, 2050)) + G.reg * q); return v > 0 ? m * (1 - Math.exp(-v / m)) : 0; };
+  const facRaw = workInc + techInc + (G.fx.osb ? 1.5 : 1) * B.factory.income * fu * sf('factory') * (0.3 + 0.7 * T.power) * (0.4 + 0.6 * frac), facInc = mkt('goods', facRaw);
   G.used = { komur: Math.round(before.komur - G.res.komur + (imp.komur || 0)), demir: Math.round(before.demir - G.res.demir + (imp.demir || 0)), kereste: Math.round(before.kereste - G.res.kereste + (imp.kereste || 0)) || undefined, fed: frac, fac: fu, imp, impCost: Math.round(impCost) };
   for (const k of RES) {
     if (G.res[k] > cap) {
@@ -1166,14 +1177,16 @@ function monthEnd(G) {
   // Gelir
   const race = c.hippos > 0 && dateOf(G).month === B.hippo.raceMonth;   // ayın sonunda tarih bir sonraki aya geçmiş olur
   const fill = T.comJobs ? Math.min(1, (P * (1 + 0.3 * T.cov.transit) + G.reg) / (T.comJobs * 4)) : 0;   // müşteri: şehir (istasyon yakınında daha çok) + bölge
+  G.sat = { goods: facRaw > 0 ? facInc / facRaw : 1, res: sales > 0 ? mkt('res', sales) / sales : 1 };
+  const vis = Math.min(G.reg, 1000) + Math.max(0, G.reg - 1000) * 0.25;      // ziyaretçi: bölge büyüdükçe artışı yavaşlar
   const inc = {
     taxC: ec * B.wage.c * r,
     taxI: ei * B.wage.i * r,
     taxE: emp.e * B.wage.e * r, taxO: emp.o * B.wage.o * r, taxV: emp.v * B.wage.v * r,
     taxCom: emp.e * B.comProfit * fill * r,
-    trade: c.outside && net > 0 ? net * B.exportPrice * (c.cnt.port ? B.port.food * (G.map === 'sea' ? 1.2 : 1) : 1) : 0,
-    sales,
-    tourism: (c.tourism ? 40 + G.reg * 0.15 : 0) + (c.air ? 150 + G.reg * 0.35 : 0) + (c.expo ? 300 + G.reg * 0.4 : 0) + (A.han || 0) * 12 + ['gozcu', 'kizkule', 'saray', 'tapinak'].reduce((a, k) => a + (A[k] ? SVD[k].tour[0] + G.reg * SVD[k].tour[1] : 0), 0),      // anıtlar ve havalimanı
+    trade: c.outside && net > 0 ? mkt('food', net * B.exportPrice * (c.cnt.port ? B.port.food * (G.map === 'sea' ? 1.2 : 1) : 1)) : 0,
+    sales: mkt('res', sales),
+    tourism: (c.tourism ? 40 + vis * 0.15 : 0) + (c.air ? 150 + vis * 0.35 : 0) + (c.expo ? 300 + vis * 0.4 : 0) + (A.han || 0) * 12 + ['gozcu', 'kizkule', 'saray', 'tapinak'].reduce((a, k) => a + (A[k] ? SVD[k].tour[0] + vis * SVD[k].tour[1] : 0), 0),      // anıtlar ve havalimanı
     tickets: hippoIncome(G, c, P) * (race ? B.hippo.raceMul : 1) + (c.stadium ? 60 + Math.sqrt(P) * 2.5 : 0) + (A.saha || 0) * (20 + Math.sqrt(P) * 0.8),
     factory: facInc,
   };
@@ -1183,10 +1196,11 @@ function monthEnd(G) {
     bridges: c.bridges * B.upkeep.bridge,
     gov: G.gov ? B.upkeep.gov : 0,
     services: svcUp,
+    city: P * B.cityCost * ramp(P, 600, 20000) * (1 + 0.8 * ramp(T.yr, 1900, 2050)),
     import: impCost,
     loan: G.loan ? Math.min(G.loan.pay, G.loan.bal * (1 + G.loan.rate / 12)) : 0,
   };
-  if (race) { G.raceUntil = G.day + 2 * DAYS_PER_MONTH; msg(G, 'race', `Büyük yarış günü! Hipodrom bu ay ${Math.round(inc.tickets)} bilet geliri getirdi, halk bayram ediyor.`); }
+  if (race) { G.raceUntil = G.day + 2 * DAYS_PER_MONTH; msg(G, 'race', `Büyük yarış günü! Hipodrom bu ay ${Math.round(inc.tickets).toLocaleString('tr-TR')} bilet geliri getirdi, halk bayram ediyor.`); }
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   const netMoney = sum(inc) - sum(exp);
   if (G.gov) G.money += netMoney;
@@ -1223,6 +1237,9 @@ function monthEnd(G) {
         waste: -Math.round((1 - T.waste) * 10 * ramp(T.yr, 1900, 1912)),
         army: c.cnt.barracks ? 3 : 0,
         event: G.ev && G.day < G.ev.until ? -G.ev.hit : 0,
+        expect: -Math.round(B.expect.size * Math.sqrt(ramp(P, 200, 9000)) + B.expect.era * ramp(T.yr, 1880, 1990)),
+        debt: -Math.min(15, G.debtM || 0),
+        req: G.bon && G.bon[g] && G.day < G.bon[g].until ? G.bon[g].v : 0,
         gov: 3 + (G.fx.victory ? 5 : 0) + (G.fx.forest ? 6 : 0) + (G.fx.research ? 2 : 0),
       };
       const target = clamp(Object.values(f).reduce((a, b) => a + b, 0), 0, 100);
@@ -1230,7 +1247,11 @@ function monthEnd(G) {
       G.hap[g] = Math.round((G.hap[g] + (target - G.hap[g]) * 0.35) * 10) / 10;
     }
   }
+  retrain(G, T);
+  debts(G);
   projects(G, c);
+  requests(G, T);
+  report(G, T);
   regrow(G);
   if (G.opt.disasters) disasters(G, T, c);
   riskOf(G, T, c);
@@ -1244,9 +1265,10 @@ function monthEnd(G) {
   if (P >= 200 && !c.cnt.police && !G.flags.policeTip) { G.flags.policeTip = 1; msg(G, 'police', 'Kasaba büyüdükçe asayiş önem kazanıyor. Bir karakol kur.'); }
   if (P >= 300 && !c.cnt.school && !G.flags.schoolTip) { G.flags.schoolTip = 1; msg(G, 'school', 'Aileler çocukları için mektep istiyor.'); }
   if (P >= 400 && !c.cnt.clinic && !G.flags.clinicTip) { G.flags.clinicTip = 1; msg(G, 'clinic', 'Kalabalık arttıkça hastalık riski büyüyor. Bir hekimhane kur.'); }
-  if (G.money < 0 && !G.flags.debt) { G.flags.debt = 1; msg(G, 'debt', 'Hazine eksiye düştü. Vergiyi artır ya da harcamaları azalt.'); }
+  if (G.money < 0 && !G.flags.debt) { G.flags.debt = 1; msg(G, 'debt', 'Hazine eksiye düştü. Borç sürdükçe itibar ve memnuniyet azalır; bir yıl sürerse merkez el koyar.'); }
   if (G.money >= 0) G.flags.debt = 0;
-  for (const m of [100, 250, 500, 1000, 2000, 5000]) if (P >= m && !G.flags['p' + m]) { G.flags['p' + m] = 1; msg(G, 'pop', `Nüfus ${m} kişiyi geçti.`); }
+  let top = 0; for (const m of [100, 250, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000]) if (P >= m && !G.flags['p' + m]) { G.flags['p' + m] = 1; top = m; }
+  if (top) msg(G, 'pop', `Nüfus ${top.toLocaleString('tr-TR')} kişiyi geçti.`);
   if (T.yr >= 1970 && !G.flags.era4) { G.flags.era4 = 1; msg(G, 'era', 'Yeni dönem: Bilgi çağı (1970–2010). Metro, nükleer santral, geri dönüşüm ve teknopark açılıyor; 1980’den sonra gökdelen ve ofis kuleleri.'); }
   if (T.yr >= 2010 && !G.flags.era5) { G.flags.era5 = 1; msg(G, 'era', 'Yeni dönem: Yeşil çağ (2010–2050). Güneş tarlası ve rüzgâr türbini açıldı; 2030’da dikey tarım, 2060’ta füzyon.'); }
   if (T.yr >= 2050 && !G.flags.era6) { G.flags.era6 = 1; msg(G, 'era', 'Gelecek (2050–2100): şehir daha az enerjiyle daha çok iş yapıyor. Son görevler araştırma merkezi ve kent ormanı.'); }
@@ -1255,6 +1277,89 @@ function monthEnd(G) {
   if (T.yr >= 1896 && T.power < 0.5 && !G.flags.powerTip) { G.flags.powerTip = 1; msg(G, 'power', 'Halk elektrik istiyor: Üretim menüsünden santral kur.'); }
   if (T.yr >= 1901 && T.waste < 0.5 && !G.flags.wasteTip) { G.flags.wasteTip = 1; msg(G, 'waste', 'Çöpler birikiyor: Hizmet menüsünden çöp alanı kur.'); }
   msg(G, 'month', '');
+}
+
+/* Hazine eksideyse: her ay itibar düşer, halk huzursuzlanır. Bir yıl sürerse merkez borcu kapatır, itibar çok düşer. */
+function debts(G) {
+  if (G.money >= 0) { G.debtM = 0; return; }
+  G.debtM = (G.debtM || 0) + 1; G.itibar = Math.max(0, G.itibar - 1);
+  if (G.debtM >= 12) { G.money = 500; G.debtM = 0; G.itibar = Math.max(0, G.itibar - 20); msg(G, 'debt', 'Merkez şehrin borcunu kapattı. İtibar çok düştü; giderleri azalt ya da geliri artır.'); }
+}
+
+/* ---------- halkın talepleri ---------- */
+/* Yaklaşık iki yılda bir, bir nüfus grubu eksik gördüğü bir hizmeti ister. Süresinde karşılanırsa ödül ve itibar gelir. */
+const REQ = {
+  water: ['temiz su', 'Çeşme'], police: ['daha çok asayiş', 'Karakol'], fire: ['yangına karşı güvence', 'İtfaiye'], school: ['okul', 'Mektep ya da lise'], clinic: ['sağlık hizmeti', 'Hekimhane ya da hastane'],
+  square: ['meydan ve yeşil alan', 'Meydan'], fun: ['eğlence yeri', 'Tiyatro, sinema ya da saha'], transit: ['toplu taşıma', 'Durak hattı ya da metro'],
+};
+const REQ_W = { police: 'safety', clinic: 'health', school: 'edu' };
+/* Meslek değiştirme: işsizlerin bir kısmı her ay boş iş olan gruba geçer (eğitimli işi için okul gerekir) */
+function retrain(G, T) {
+  for (const g of ['c', 'i', 'e', 'o']) {
+    let k = Math.ceil(Math.max(0, G.grp[g] - T.jobs[g]) * 0.12);
+    for (const h of ['i', 'e', 'c', 'o']) {
+      if (h === g || k <= 0 || (h === 'o' && T.cov.school < 0.5)) continue;
+      const m = Math.min(k, Math.max(0, T.jobs[h] - G.grp[h])); G.grp[g] -= m; G.grp[h] += m; k -= m;
+    }
+  }
+}
+function requests(G, T) {
+  const R = G.req, P = T.P;
+  if (R) {
+    if (T.cov[R.k] >= R.goal) {
+      const pay = Math.round((150 + P * 0.3) / 10) * 10;
+      G.money += pay; G.itibar = Math.min(100, G.itibar + 4); G.bon = G.bon || {}; G.bon[R.g] = { v: 6, until: G.day + 24 * DAYS_PER_MONTH };
+      msg(G, 'req', `${GRP_NAME[R.g]} memnun: istedikleri hizmet geldi. Bağış ${pay}, itibar +4.`); G.reqN = (G.reqN || 0) + 1;
+    } else if (G.day >= R.due) {
+      G.itibar = Math.max(0, G.itibar - 3); G.bon = G.bon || {}; G.bon[R.g] = { v: -4, until: G.day + 12 * DAYS_PER_MONTH };
+      msg(G, 'req', `${GRP_NAME[R.g]} beklediği hizmeti alamadı: ${REQ[R.k][0]}. İtibar düştü.`);
+    } else return;
+    G.req = null; G.reqAt = G.day + (12 + ((rng(G) * 12) | 0)) * DAYS_PER_MONTH; return;
+  }
+  if (P < 200 || G.day < (G.reqAt || 0)) return;
+  let best = null, bs = 0;
+  for (const g of GRP) {
+    const n = G.grp[g] || 0; if (n < 20) continue;
+    for (const k in REQ) {
+      const cv = T.cov[k] || 0; if (cv > 0.88 || (k === 'fun' && P < 450) || (k === 'transit' && P < 500)) continue;
+      const s = (1 - cv) * ((GW[g] && GW[g][REQ_W[k] || k]) || 1) * (0.4 + Math.sqrt(n / P)) * (0.6 + rng(G) * 0.8);
+      if (s > bs) { bs = s; best = [g, k, cv]; }
+    }
+  }
+  if (!best) return;
+  const [g, k, cv] = best, goal = Math.min(0.95, Math.ceil((cv + 0.15) * 20) / 20);
+  G.req = { g, k, from: cv, goal, due: G.day + 24 * DAYS_PER_MONTH };
+  msg(G, 'req', `${GRP_NAME[g]} ${REQ[k][0]} istiyor: iki yıl içinde halkın %${Math.round(goal * 100)}'i kapsansın.`);
+}
+
+/* On yılda bir merkezin karnesi: büyüme, memnuniyet, hizmet, hazine ve görevler üzerinden not ve ödenek */
+function report(G, T) {
+  const d = dateOf(G); if (d.month !== 0 || d.day !== 0 || d.year % 10 !== 0 || d.year - G.startYear < 5) return;
+  const K = G.karne = G.karne || [], prev = K.length ? K[K.length - 1].P : 0, cv = T.cov;
+  const svc = (cv.water + cv.police + cv.school + cv.clinic + cv.square) / 5;
+  const parts = {
+    grow: clamp(prev ? (T.P / prev - 0.9) / 0.35 : T.P / 800, 0, 1), hap: clamp((avgHap(G) - 35) / 45, 0, 1), svc: clamp(svc / 0.9, 0, 1),
+    money: G.money < 0 ? 0 : clamp(0.4 + G.last.net / Math.max(200, T.P * 0.15), 0, 1), proj: G.proj && G.proj.late ? 0 : 1,
+  };
+  const s = parts.grow * 25 + parts.hap * 25 + parts.svc * 20 + parts.money * 15 + parts.proj * 15;
+  const note = s >= 85 ? 'A' : s >= 70 ? 'B' : s >= 55 ? 'C' : s >= 40 ? 'D' : 'E';
+  const pay = Math.round((400 + T.P * 0.8) * { A: 3, B: 2, C: 1, D: 0, E: 0 }[note] / 50) * 50, it = { A: 8, B: 4, C: 0, D: -4, E: -8 }[note];
+  G.money += pay; G.itibar = clamp(G.itibar + it, 0, 100);
+  K.push({ y: d.year, P: T.P, s: Math.round(s), note, pay, parts });
+  msg(G, 'karne', `${d.year} karnesi: ${note} (${Math.round(s)} puan).${pay ? ' Merkezden ödenek: ' + pay.toLocaleString('tr-TR') + '.' : ''} Ayrıntısı Görev panelinde.`);
+}
+
+/* Bütün yolları bir sınıf yükselt: o sınıfın altındaki her yol karesi için toplam bedel */
+function bulkRoad(G, run) {
+  const y = yearOf(G); let g = 0; for (let k = 1; k < B.roadGrade.length; k++) if (y >= B.roadGrade[k].year) g = k;
+  if (!G.rq) G.rq = new Array(G.N * G.N).fill(0);
+  let low = 9; for (let i = 0; i < G.N * G.N; i++) if (G.r[i] === 1 && (!G.own || G.own[i])) low = Math.min(low, G.rq[i] || 0);
+  if (low >= g) return null;                         // hepsi dönemin en iyisi
+  const to = low + 1, cells = [];
+  for (let i = 0; i < G.N * G.N; i++) if (G.r[i] === 1 && (!G.own || G.own[i]) && (G.rq[i] || 0) === low) cells.push(i);
+  const q = quote(G, 'roadup', cells), r = { name: B.roadGrade[to].name, cost: q.cost, n: q.ok.length };
+  if (run) { if (G.money < q.cost) return { err: 'Hazine yetmiyor.' }; return apply(G, 'roadup', q.ok); }
+  return r;
 }
 
 /* ---------- on yıllık görevler ---------- */
@@ -1277,11 +1382,14 @@ function projects(G, c) {
   if (!G.proj && G.projNext < PROJECTS.length && y >= PROJECTS[G.projNext].year && c.outside) {
     const p = PROJECTS[G.projNext];
     G.proj = { i: G.projNext, start: G.day, due: G.day + p.years * 12 * DAYS_PER_MONTH, got: {}, site: 0, late: 0 };
+    // Büyük şehirden daha büyük eser istenir: hazine payı ve malzeme nüfusla artar
+    const P0 = totals(G).P, fm = clamp(P0 / 6000, 1, 6), fr = clamp(Math.sqrt(P0 / 6000), 1, 2.5);
+    G.proj.needs = {}; for (const k in p.needs) { const u = k === 'para' ? 500 : 50; G.proj.needs[k] = Math.round(p.needs[k] * (k === 'para' ? fm : fr) / u) * u || p.needs[k]; }
     for (const k in p.needs) G.proj.got[k] = 0;
-    msg(G, 'proj', `Merkezden yeni görev: ${p.name}. ${p.years} yıl içinde ${needsText(p.needs)} topla ve şantiyeye taşı.`);
+    msg(G, 'proj', `Merkezden yeni görev: ${p.name}. ${p.years} yıl içinde ${needsText(G.proj.needs)} topla ve şantiyeye taşı.`);
   }
   const P = G.proj; if (!P) return;
-  const p = PROJECTS[P.i];
+  const p = projOf(G);
   // Teslimat: şantiye yol ağına bağlıysa ambardan her ay taşınır
   if (P.site) {
     const m = G.multi.find(q => q.k === S_SITE);
@@ -1419,7 +1527,7 @@ function deserialize(s) {
   return G;
 }
 
-const API = { invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
+const API = { projOf, REQ, bulkRoad, invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
   S_FOUNTAIN, S_POLICE, S_SCHOOL, S_CLINIC, S_LUMBER, S_QUARRY, S_COAL, S_IRON, S_GOV, S_SQUARE, S_SITE, S_LANDMARK, D_COAL, D_IRON, CODE2KEY, TOOLS,
   newGame, step, quote, apply, totals, cache, touch, avgHap, dateOf, dateText, yearOf, serialize, deserialize, upgradeSave, govTiles, multiAt, neigh4, idx, hash2, fbm,
   resourceFactor, needsText };

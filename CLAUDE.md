@@ -15,6 +15,7 @@ numbers close to historical reality. Landscape only, phone first, stylised 3D. D
 - `self.__vali` exposes hooks for tests (`paint`, `step`, `setTool`, …).
 
 ## Workflow
+- After balance changes also run `node tests/play.js 2100 <map> <seed>` (a bot that plays like a real player) and check treasury, happiness and population over the decades.
 - After rule changes run `node tests/sim.js 15` and read the table; `npm test` must pass.
 - After UI changes run `python3 tools/build.py && python3 tests/smoke.py <shots-dir>` and look at the screenshots (844×390).
   Locally set `CHROME=/usr/bin/google-chrome` if Playwright's own Chromium is missing.

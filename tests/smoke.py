@@ -103,7 +103,7 @@ async def main():
           for(let i=0;i<N*N;i++){ const q=V.quote(G,'site',[i]); if(q.ok.length===4&&q.ok.some(j=>V.cache(G).served[j])){ W.paint('site',[i]); break; } }
           for(let k=0;k<13;k++){ G.res.demir=600; G.res.kereste=600; G.res.komur=600; G.money=Math.max(G.money,60000); W.step(30); } r.fx=!!G.fx.rail;
           const m=G.multi.find(q=>q.pid==='rail'); const goal=G.railEntry.y*N+G.railEntry.x+4;
-          const prev=new Map(),q=[]; for(const t of V.multiTiles(G,m)) for(const j of V.neigh4(G,t)) if(!prev.has(j)&&!G.sv[j]){prev.set(j,-1);q.push(j);}
+          const prev=new Map(),q=[]; for(const t of V.multiTiles(G,m)) for(const j of V.neigh4(G,t)) if(!prev.has(j)&&G.t[j]!==3&&!G.sv[j]&&!(G.z[j]&&G.lv[j]>0)){prev.set(j,-1);q.push(j);}
           let hit=-1; while(q.length){ const i=q.shift(); if(i===goal||V.neigh4(G,i).includes(goal)){hit=i;break;} for(const j of V.neigh4(G,i)) if(!prev.has(j)&&G.t[j]!==3&&!G.sv[j]&&!(G.z[j]&&G.lv[j]>0)&&!G.rl[j]){prev.set(j,i);q.push(j);} }
           const path=[]; for(let k=hit;k!==-1&&k!=null;k=prev.get(k)) path.push(k);
           r.railLaid=W.paint('rail',path.filter(i=>!G.rl[i])).done; r.out=V.cache(G).railOut;

@@ -76,6 +76,17 @@ Tasarım belgesi: Claude Docs'taki "Vali — Oyun Tasarım Belgesi".
 - Trafik: konutlar ve dükkânlar yolculuk üretir (1910'dan sonra otomobil artar). Yol azsa yoğunluk artar ve memnuniyet düşer; ara yollar, hatlar ve metro çözer. Şehir › Altyapı'da trafik katmanı.
 - Hayvan çiftliği artık tarlaya bitişik olmak zorunda değil. Vergi çubuğu sürüklenebiliyor, yanında − / + düğmeleri. Üst çubuk sabit genişlikte, ekrandan taşmıyor.
 
+## Sürüm 0.11: büyük denge ve görünüm bakımı
+Oyun `tests/play.js` botuyla 1850'den 2100'e kadar beş haritada oynandı; bulunan sorunlar düzeltildi.
+- **Pazar doygunluğu** (`B.market`): imalat, gıda ve kaynak satışı pazarın büyüklüğüyle sınırlı; her yeni atölye daha az kazandırır. **Şehir idaresi** gideri nüfus ve çağla artar. Ziyaretçi geliri çok büyük bölge talebinde yavaşlar.
+- **Beklenti** (`B.expect`): şehir büyüdükçe ve çağ ilerledikçe halk daha çok hizmet bekler; memnuniyet artık kolayca %100'de kalmaz. Aylık göçün üst sınırı var.
+- **Borç**: hazine eksideyken itibar ve memnuniyet düşer, bir yıl sonunda merkez el koyar.
+- **Halkın talepleri**, on yılda bir **Valilik karnesi**, **Son haberler** (Görev paneli). İşsizler boş iş olan mesleğe geçer.
+- On yıllık görevlerin bedeli şehrin büyüklüğüyle artar (görev başında sabitlenir).
+- Görünüm: yamaçlı dağlar, sığ kıyı, çağdaş ofis ve apartmanlar; 1935'ten sonra eski evler yenilenir.
+- Bütün yolları tek dokunuşla yükseltme (Şehir › Altyapı); kapatılabilir ipuçları; alçak ekranda bütün araçlar görünür.
+- Düzeltme: yeni şehirde çimento, kayıt yeniden açılana kadar üretilemiyor ve alınamıyordu.
+
 ## Denge
 Bütün sayılar `src/engine.js` içindeki `B` tablosundadır. Oranlar 1850'ye yakın tutuldu: nüfusun yaklaşık %60'ı tarımla geçinir, kişi başı ayda bir birim gıda tüketilir. Şehrin büyüme motoru "bölge talebi"dir: dış yola bağlı ve memnun bir şehrin ürünlerine çevreden talep zamanla artar.
 
@@ -94,6 +105,7 @@ Bütün sayılar `src/engine.js` içindeki `B` tablosundadır. Oranlar 1850'ye y
 ```bash
 npm test               # denge kontrolü (bot şehir kurar, 10 yıl)
 node tests/sim.js 15   # 15 yıllık denge tablosu
+node tests/play.js 2100 lake 3   # oyuncu gibi oynayan bot: uzun dönem dengesi
 npm run build          # web/index.html
 npm run test:browser   # tarayıcıda menü, inşa, zaman, paneller, kayıt
 npm run serve          # http://localhost:8080
