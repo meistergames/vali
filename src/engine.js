@@ -783,7 +783,7 @@ const freeTile = (G, i) => i >= 0 && isLand(G.t[i]) && !G.r[i] && !G.rl[i] && !G
 function quote(G, tool, cells) {
   const res = { ok: [], bad: [], cost: 0, err: null };
   const d = SVD[tool];
-  if (d && d.year && yearOf(G) < d.year) { res.err = `${d.name} ${d.year} yılında açılır`; res.bad = cells.slice(0, 1); return res; }
+  if (d && d.year && lockYear(G) < d.year) { res.err = `${d.name} ${d.year} yılında açılır`; res.bad = cells.slice(0, 1); return res; }
   if (d && d.unique && (cache(G).cnt[tool] || 0) > 0) { res.err = `Şehirde zaten bir ${d.name.toLocaleLowerCase('tr')} var`; res.bad = cells.slice(0, 1); return res; }
   if (d && d.res) for (const k in d.res) if ((G.res[k] || 0) < d.res[k]) { res.err = `${d.name} için ambarda ${d.res[k]} ${RES_NAME[k].toLocaleLowerCase('tr')} gerekir`; res.bad = cells.slice(0, 1); return res; }
   if (d && d.unique) cells = cells.slice(0, 1);
@@ -800,8 +800,8 @@ function quote(G, tool, cells) {
     const P = tool === 'gov' ? 0 : totals(G).P;
     const edge = []; for (const j of res.ok) for (const k of neigh4(G, j)) if (!res.ok.includes(k)) edge.push(k);
     const cc = cache(G);
-    if (d && d.minP && P < d.minP) { res.err = `${d.name} için en az ${d.minP} nüfus gerekir`; res.bad = res.ok.concat(res.bad); res.ok = []; }
-    else if (d && d.needRail && !G.fx.rail) { res.err = 'Demiryolu görevi bitince açılır'; res.bad = res.ok.concat(res.bad); res.ok = []; }
+    if (d && d.minP && P < d.minP && !freeBuild(G)) { res.err = `${d.name} için en az ${d.minP} nüfus gerekir`; res.bad = res.ok.concat(res.bad); res.ok = []; }
+    else if (d && d.needRail && !G.fx.rail && !freeBuild(G)) { res.err = 'Demiryolu görevi bitince açılır'; res.bad = res.ok.concat(res.bad); res.ok = []; }
     else if (d && d.needRail && !res.bad.length && !edge.some(k => G.rl[k])) { res.err = `${d.name} bir rayın yanına kurulur`; res.bad = res.ok; res.ok = []; }
     else if (d && d.needWater && !res.bad.length && edge.filter(k => G.t[k] === T_WATER).length < 2) { res.err = d.name + ' su kıyısına kurulur'; res.bad = res.ok; res.ok = []; }
     else if (d && d.needFarm && !res.bad.length && !edge.some(k => G.z[k] === Z_FARM)) { res.err = d.name + ' bir tarlanın yanına kurulur'; res.bad = res.ok; res.ok = []; }
@@ -827,10 +827,10 @@ function quote(G, tool, cells) {
       const g = (G.rq && G.rq[i]) || 0, nx = B.roadGrade[g + 1];
       if (G.r[i] !== 1) ok = false;
       else if (!nx) { ok = false; res.err = 'Bu yol zaten bulvar'; }
-      else if (yearOf(G) < nx.year) { ok = false; res.err = `${nx.name} ${nx.year} yılında açılır`; }
+      else if (lockYear(G) < nx.year) { ok = false; res.err = `${nx.name} ${nx.year} yılında açılır`; }
       else cost = nx.cost * (t === T_WATER || t === T_ROCK ? 2 : 1);     // köprü ve tünel iki kat
     } else if (tool === 'rail') {
-      if (!G.fx.rail) { ok = false; res.err = 'Demiryolu görevi bitince açılır'; }
+      if (!G.fx.rail && !freeBuild(G)) { ok = false; res.err = 'Demiryolu görevi bitince açılır'; }
       else if (G.rl[i] || G.sv[i] || (G.z[i] && G.lv[i] > 0)) ok = false;     // yolla kesişebilir (hemzemin geçit)
       else cost = t === T_ROCK ? B.cost.tunnelRail : t === T_WATER ? B.cost.railBridge : G.r[i] ? B.cost.overpass : B.cost.rail;
     } else if (tool === 'res' || tool === 'farm' || tool === 'com') {
@@ -969,6 +969,32 @@ function evict(G, k, i) {
 function msg(G, k, text) { G.msgs.push({ k, text, d: G.day }); }
 
 /* Bir oyun günü */
+/* ---------- hileler ----------
+   Menüdeki sürüm yazısına 7 kez dokununca açılır. Süreklilerin (money, hap, all) durumu G.cheat'te, kaç kez kullanıldığı G.hile'de. */
+const freeBuild = (G) => !!(G.cheat && G.cheat.all), lockYear = (G) => freeBuild(G) ? 9999 : yearOf(G);
+function keepCheats(G) {
+  if (G.cheat.money) G.money = Math.max(G.money, 1e7);
+  if (G.cheat.hap) for (const g of GRP) G.hap[g] = 100;
+}
+const CHEATS = {
+  HAZINE: ['Hazineye 100.000', (G) => { G.money += 1e5; return 'Hazineye 100.000 geldi.'; }],
+  PADISAH: ['Bitmeyen hazine (aç/kapa)', (G) => flip(G, 'money', 'Hazine artık hiç bitmez.', 'Bitmeyen hazine kapandı.')],
+  AMBAR: ['Ambarı ağzına kadar doldurur', (G) => { const cap = stockCap(G, cache(G)); for (const r of RES) G.res[r] = Math.max(G.res[r], cap); return 'Ambar ağzına kadar doldu.'; }],
+  BAYRAM: ['Herkes hep mutlu (aç/kapa)', (G) => flip(G, 'hap', 'Şehirde bayram var, herkes mutlu.', 'Bayram bitti.')],
+  MIMAR: ['Bütün binalar ve yollar açık (aç/kapa)', (G) => { const t = flip(G, 'all', 'Bütün binalar açıldı: yıl, nüfus ve görev beklemez.', 'Bina kilitleri geri geldi.'); if (G.cheat.all) { addRailStub(G); touch(G); } return t; }],
+  ARAZI: ['Bütün harita senin', (G) => { if (!G.own || G.own.every(Boolean)) return { err: 'Bütün arazi zaten şehrin.' }; for (const a of G.areas || []) a.own = 1; G.own.fill(1); touch(G); return 'Haritanın tamamı artık şehrin.'; }],
+  GOREV: ['Süren görevi hemen bitirir', (G) => { if (!G.proj) return { err: 'Şu an görev yok.' }; const m = G.multi.find(q => q.k === S_SITE); if (!m) return { err: 'Önce şantiyeyi kur, sonra kodu yaz.' }; const n = projOf(G).name; finishProject(G, m); return n + ' bir gecede bitti.'; }],
+  ZAMAN: ['Takvim 10 yıl ileri', (G) => { const D = 3600; G.day += D; if (G.proj) { G.proj.start += D; G.proj.due += D; } if (G.req) G.req.due += D; if (G.raceUntil) G.raceUntil += D; if (G.ev) G.ev.until += D; for (const k in G.bon || {}) G.bon[k].until += D; for (const k in G.mark || {}) G.mark[k].until += D; return `Takvim ${yearOf(G)} yılına geldi, şehir aynı kaldı.`; }],
+  NAZAR: ['Şehre bir afet gönderir', (G) => { const T = totals(G), n = G.msgs.length; for (const k of ['fire', 'flood', 'plague'].sort(() => Math.random() - 0.5)) { disasters(G, T, cache(G), k); if (G.msgs.length > n) return 'Nazar değdi!'; } return { err: 'Şehir daha çok küçük, nazar değmedi.' }; }],
+};
+function flip(G, k, on, off) { G.cheat = G.cheat || {}; G.cheat[k] = G.cheat[k] ? 0 : 1; keepCheats(G); return G.cheat[k] ? on : off; }
+function cheat(G, text) {
+  const key = String(text || '').toLocaleUpperCase('tr').replace(/[İIı]/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G').replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ç/g, 'C').replace(/[^A-Z]/g, '');
+  if (!Object.hasOwn(CHEATS, key)) return { err: 'Böyle bir kod yok.' };
+  if (!G.gov) return { err: 'Önce Valiliği kur.' };
+  const r = CHEATS[key][1](G); if (r.err) return r; G.hile = (G.hile || 0) + 1; return { done: true, key, text: r };
+}
+
 function step(G) {
   if (!G.gov) { G.day++; if (G.day % DAYS_PER_MONTH === 0) monthEnd(G); return; }
   const c = cache(G), N = G.N;
@@ -990,6 +1016,7 @@ function step(G) {
   employ(G);
   G.day++;
   if (G.day % DAYS_PER_MONTH === 0) monthEnd(G);
+  if (G.cheat) keepCheats(G);
 }
 
 /* İşyerlerinde kimin çalıştığı (G.emp: binanın ilk karesi → çalışan sayısı, aileleriyle).
@@ -1357,7 +1384,7 @@ function report(G, T) {
 
 /* Bütün yolları bir sınıf yükselt: o sınıfın altındaki her yol karesi için toplam bedel */
 function bulkRoad(G, run) {
-  const y = yearOf(G); let g = 0; for (let k = 1; k < B.roadGrade.length; k++) if (y >= B.roadGrade[k].year) g = k;
+  const y = lockYear(G); let g = 0; for (let k = 1; k < B.roadGrade.length; k++) if (y >= B.roadGrade[k].year) g = k;
   if (!G.rq) G.rq = new Array(G.N * G.N).fill(0);
   let low = 9; for (let i = 0; i < G.N * G.N; i++) if (G.r[i] === 1 && (!G.own || G.own[i])) low = Math.min(low, G.rq[i] || 0);
   if (low >= g) return null;                         // hepsi dönemin en iyisi
@@ -1375,7 +1402,7 @@ function farmUp(G, from, run) {
   if (from != null) { if (!farm(from)) return null; lv = lvl(from); const seen = new Set([from]); cells = [from]; for (let k = 0; k < cells.length; k++) for (const j of neigh8(G, cells[k])) if (!seen.has(j) && farm(j) && lvl(j) === lv) { seen.add(j); cells.push(j); } }
   else { for (let i = 0; i < N * N; i++) if (farm(i)) { if (lvl(i) < lv) { lv = lvl(i); cells = []; } if (lvl(i) === lv) cells.push(i); } }
   const nx = B.farmTech[lv + 1]; if (!cells.length || !nx) return null;
-  if (yearOf(G) < nx.year) return { name: nx.name, year: nx.year, n: 0, total: cells.length, cost: 0 };
+  if (lockYear(G) < nx.year) return { name: nx.name, year: nx.year, n: 0, total: cells.length, cost: 0 };
   const wet = (i) => { const x = i % N, y = (i / N) | 0; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (inMap(G, x + a, y + b) && G.t[idx(G, x + a, y + b)] === T_WATER) return true; return false; };
   const list = cells.map(i => [i, lv === 1 && wet(i) ? nx.cost / 2 : nx.cost]).sort((a, b) => a[1] - b[1]), full = list.reduce((a, q) => a + q[1], 0);
   let n = 0, cost = 0; while (n < list.length && cost + list[n][1] <= G.money) cost += list[n++][1];
@@ -1448,6 +1475,7 @@ function finishProject(G, m) {
 
 /* Batı kenarından gelen ana demiryolu hattı (dış yolun iki sıra güneyi) */
 function addRailStub(G) {
+  if (G.railEntry) return;
   const N = G.N; let y = G.entry.y + 2;
   for (const dy of [0, 1, -4, 2, 3]) { const yy = G.entry.y + 2 + dy; if (inMap(G, 0, yy) && [0, 1, 2, 3, 4].every(k => G.t[idx(G, k, yy)] !== T_WATER && !G.r[idx(G, k, yy)])) { y = yy; break; } }
   for (let k = 0; k <= 4; k++) { const i = idx(G, k, y); clearTile(G, i); if (G.sv[i] && !isMultiCode(G.sv[i]) && G.sv[i] !== S_GOV) G.sv[i] = 0; G.t[i] = T_GRASS; G.h[i] = 0; G.rl[i] = 2; }
@@ -1548,7 +1576,7 @@ function deserialize(s) {
   return G;
 }
 
-const API = { farmUp, farmYield, farmTechOf, projOf, REQ, bulkRoad, invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
+const API = { cheat, CHEATS, freeBuild, lockYear, farmUp, farmYield, farmTechOf, projOf, REQ, bulkRoad, invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
   S_FOUNTAIN, S_POLICE, S_SCHOOL, S_CLINIC, S_LUMBER, S_QUARRY, S_COAL, S_IRON, S_GOV, S_SQUARE, S_SITE, S_LANDMARK, D_COAL, D_IRON, CODE2KEY, TOOLS,
   newGame, step, quote, apply, totals, cache, touch, avgHap, dateOf, dateText, yearOf, serialize, deserialize, upgradeSave, govTiles, multiAt, neigh4, idx, hash2, fbm,
   resourceFactor, needsText };

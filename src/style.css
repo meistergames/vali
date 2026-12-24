@@ -232,3 +232,6 @@ button.wide.on{background:var(--accent);color:var(--on)}
 .news{font-size:12px;margin:5px 0;color:var(--ink2)}.news b{color:var(--ink);font-weight:600}
 #app:has(#menu:not([hidden])) :is(#hud,#tools,#layers,#hint){visibility:hidden}
 #app.with-panel #toasts{left:calc(50% - 130px);width:min(420px,44vw)}
+
+.cheats .wide{text-align:left} .cheats b{color:var(--accent);margin-right:6px}
+#gVer{padding:10px 0;user-select:none;-webkit-user-select:none}

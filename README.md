@@ -144,3 +144,7 @@ Kod © Mehmet. Three.js © three.js yazarları, MIT lisansı (`vendor/three/LICE
 - Tarlaya dokununca bitişik tarlalar, Şehir › Üretim sekmesinden bütün şehir yükseltilir; para yetmezse yettiği kadarı.
 - Sulanan tarlada kanal, makineli tarlada traktör, modern tarımda sera görünür.
 - Düzeltme: yükseltilen hayvan çiftliği, santral ve fabrikada panel artık gerçek üretimi, tüketimi ve gideri gösterir.
+
+## Sürüm 0.16: hile kodları
+- Menü'deki sürüm yazısına 7 kez dokununca açılır (`CHEATS`, `engine.js`). HAZINE, PADISAH, AMBAR, BAYRAM, MIMAR, ARAZI, GOREV, ZAMAN, NAZAR.
+- PADISAH, BAYRAM ve MIMAR aç/kapa çalışır (`G.cheat`, kayda yazılır). Kullanım sayısı `G.hile`; menüde "hileli şehir" yazar.

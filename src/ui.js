@@ -568,15 +568,15 @@ function openFlyout(g, btn) {
   f.dataset.g = g;
   const P = VL.totals(G).P;
   // Çok ilerideki (30 yıldan uzak) binalar listeyi kalabalıklaştırmasın; açılmamış olanlar sonda durur
-  const yr = VL.yearOf(G), far = (k) => { const d = VL.SVD[k]; return d && d.year ? d.year - yr : 0; };
+  const yr = VL.lockYear(G), far = (k) => { const d = VL.SVD[k]; return d && d.year ? d.year - yr : 0; };
   const items = GROUPS[g].filter(k => far(k) <= 30).sort((a, b) => (far(a) > 0) - (far(b) > 0));
   if (panelKind) closePanel();
   f.innerHTML = items.map(k => {
-    const d = VL.SVD[k], railLock = (k === 'rail' || (d && d.needRail)) && !(G.fx && G.fx.rail), portLock = k === 'pier' && !VL.cache(G).cnt.port;
-    const yearLock = d && d.year && VL.yearOf(G) < d.year;
+    const d = VL.SVD[k], railLock = (k === 'rail' || (d && d.needRail)) && !(G.fx && G.fx.rail) && !VL.freeBuild(G), portLock = k === 'pier' && !VL.cache(G).cnt.port;
+    const yearLock = d && d.year && VL.lockYear(G) < d.year;
     const have = d && d.unique && VL.cache(G).cnt[k];
-    const locked = have || yearLock || railLock || portLock || (d && d.minP && P < d.minP);
-    const cost = k === 'roadup' ? (() => { const g = VL.B.roadGrade.filter(x => x.year && x.year <= VL.yearOf(G)).pop(); return g ? g.name + ' · ' + g.cost + '/kare' : 'Parke taşı 1870'; })() : k === 'road' ? VL.B.cost.road + '/kare' : k === 'rail' ? VL.B.cost.rail + '/kare' : d.line ? d.cost + '/kare' : fmt(d.cost);
+    const locked = have || yearLock || railLock || portLock || (d && d.minP && P < d.minP && !VL.freeBuild(G));
+    const cost = k === 'roadup' ? (() => { const g = VL.B.roadGrade.filter(x => x.year && x.year <= VL.lockYear(G)).pop(); return g ? g.name + ' · ' + g.cost + '/kare' : 'Parke taşı 1870'; })() : k === 'road' ? VL.B.cost.road + '/kare' : k === 'rail' ? VL.B.cost.rail + '/kare' : d.line ? d.cost + '/kare' : fmt(d.cost);
     const resTxt = d && d.res ? Object.keys(d.res).map(r => ' + ' + d.res[r] + ' ' + VL.RES_NAME[r].toLocaleLowerCase('tr')).join('') : '';
     const sub = have ? 'Şehirde var' : locked ? (yearLock ? d.year + ' yılında açılır' : railLock ? 'Demiryolu görevinden sonra' : portLock ? 'Önce liman' : d.minP + ' nüfustan sonra') : cost + resTxt;
     return `<button data-tool="${k}" class="${k === tool ? 'on' : ''}" ${locked ? 'disabled' : ''}>${thumb(k)}<span><b>${TOOL_INFO[k].name}</b><small>${sub}</small></span></button>`;
@@ -623,9 +623,27 @@ function gameHtml() {
   <button class="wide" id="gMenu">Ana menü</button>
   <p class="note">Oyun her ay ve uygulamadan çıkarken kendiliğinden kaydedilir.</p>
   <p class="note">Tek parmakla haritayı kaydır, iki parmakla yakınlaştır ve döndür. İnşa ederken iki noktaya dokun ya da basılı tutup sürükle, sonra ✓ ile onayla. Bilgisayarda sürükleyerek çiz, Enter ile onayla, sağ tıkla döndür.</p>
-  <p class="note small">Vali 0.15 · ${VL.dateText(G)}</p>`;
+  ${cheatOpen() ? cheatHtml() : ''}
+  <p class="note small" id="gVer">Vali 0.16 · ${VL.dateText(G)}${G.hile ? ' · hileli şehir' : ''}</p>`;
+}
+// Gizli hile kodları: sürüm yazısına 7 kez dokununca açılır, bir daha kapanmaz
+const cheatOpen = () => { try { return localStorage.getItem('vali.hile') === '1'; } catch (e) { return false; } };
+let verTaps = 0, verT = 0;
+function cheatHtml() {
+  const on = G.cheat || {}, st = { PADISAH: on.money, BAYRAM: on.hap, MIMAR: on.all };
+  return `<h3>Hile kodları</h3><button class="wide primary" id="gCheat">Kod yaz</button><div class="cheats">${Object.keys(VL.CHEATS).map(k => `<button class="wide ${st[k] ? 'on' : ''}" data-cheat="${k}"><b>${k}</b> ${VL.CHEATS[k][0]}</button>`).join('')}</div>`;
+}
+function runCheat(code) {
+  const r = VL.cheat(G, code); toast(r.err || r.text); if (r.err) return;
+  view.syncBuild(); view.syncDay(); updateHud(true); save(); renderPanel();
+}
+function bindCheats() {
+  $('#gVer').onclick = () => { const n = Date.now(); verTaps = n - verT < 2500 ? verTaps + 1 : 1; verT = n; if (verTaps < 7 || cheatOpen()) return; try { localStorage.setItem('vali.hile', '1'); } catch (e) { /* depo kapalı */ } toast('Hile kodları açıldı.'); renderPanel(); };
+  if ($('#gCheat')) $('#gCheat').onclick = () => { const c = prompt('Hile kodu'); if (c && c.trim()) runCheat(c); };
+  document.querySelectorAll('[data-cheat]').forEach(b => { b.onclick = () => runCheat(b.dataset.cheat); });
 }
 function bindGame() {
+  bindCheats();
   $('#gSave').onclick = () => { if (save()) toast('Kaydedildi.'); };
   $('#gName').onclick = () => { const n = prompt('Şehrin adı', G.name || MAP_NAME[G.map] || ''); if (n && n.trim()) { G.name = n.trim().slice(0, 24); save(); renderPanel(); } };
   if ($('#gFull')) $('#gFull').onclick = () => { fullscreen(!isFull()); setTimeout(renderPanel, 400); };
