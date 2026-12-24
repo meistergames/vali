@@ -71,7 +71,7 @@ export function createView(canvas, G0) {
   const P = {
     tCone: pool(geo.fir, 9000, true, 'fir'), tBlob: pool(geo.leafy, 4000, true, 'leaf'), tTrunk: pool(geo.box, 13000, false, 'plain'),
     box: pool(geo.box, 16000), roof: pool(geo.roof, 10000, true, 'roof'), cyl: pool(geo.cyl, 1500), cone: pool(geo.cone, 1500), pyr: pool(geo.pyr, 200), blob: pool(geo.blob, 800),
-    agent: pool(geo.box, 900, false, 'plain'), deco: pool(geo.box, 3000, true, 'plain'), lamp: pool(geo.blob, 900, false, 'lamp'), train: pool(geo.box, 200, true, 'plain'), bridge: pool(geo.box, 3000, true, 'plain'), boat: pool(geo.box, 40, true, 'plain'), smoke: smokePool(world, geo.blob),
+    agent: pool(geo.box, 900, false, 'plain'), deco: pool(geo.box, 3000, true, 'plain'), lamp: pool(geo.blob, 900, false, 'lamp'), bridge: pool(geo.box, 3000, true, 'plain'), smoke: smokePool(world, geo.blob),
   };
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), T = new THREE.Vector3(), E = new THREE.Euler(), COL = new THREE.Color();
   const UP = new THREE.Vector3(0, 1, 0);
@@ -526,8 +526,15 @@ export function createView(canvas, G0) {
   const WALL_OLD = ['#efe3c8', '#e6cfa8', '#dcb99a', '#f3ecdc', '#d9c2b8', '#c9d0c0', '#e9d7a8', '#cfc3b2'], WALL_NEW = ['#f1ece2', '#e4d6c2', '#dbe2e3', '#eadcc8', '#d9cbbb', '#c98f72', '#eee6d2', '#cfd5cc'];
   const WALL_COM = ['#e3d2ac', '#d9bfa0', '#ead9ba', '#c9b49a', '#cf9f80', '#d8d3c4'], ROOF_OLD = ['#b0583a', '#a04a32', '#c06a42', '#8a4a38', '#94553c'], ROOF_CITY = ['#5f5852', '#7a4a3a', '#55606a', '#6b4438'], ACC_NEW = ['#b5654a', '#5b7f8c', '#8a8f5a', '#e8e4da', '#7a6a5a', '#c9a86a'];
   const SVC_MODEL = { [V.S_POLICE]: ['police', '#e3dccb', '#3d5478'], [V.S_FIRE]: ['fire', '#c9694f', '#5a4038'], [V.S_SCHOOL]: ['school', '#f0e2bd', '#b0583a'], [V.S_CLINIC]: ['clinic', '#f6f3ec', '#4f8680'], [V.S_LYCEUM]: ['lyceum', '#e8d3ae', '#8a4a38'], [V.S_HOSPITAL]: ['hospital', '#f4f4ef', '#4f8680'], [V.S_TIYATRO]: ['tiyatro', '#eedfc0', '#8a4a38'], [V.S_SINEMA]: ['sinema', '#dccbb4', '#b8332a'],
-    [V.S_DEPO]: ['depo', '#cdb393', '#8a4a38'], [V.S_ATOLYE]: ['atolye', '#dcb090', '#94553c'], [V.S_MARANGOZ]: ['marangoz', '#c79a68', '#7a4f36'], [V.S_DOKUM]: ['dokum', '#a8806a', '#55504c'] };
-  const BIG_MODEL = { [V.S_FACTORY]: ['factory', '#b56a4c', '#5f6468'], [V.S_POWER]: ['power', '#a85a42', '#4f4a47'], [V.S_TECH]: ['tech', '#dfe6e8', '#5b7f8c'], [V.S_SANAYI]: ['sanayi', '#d3cbbb', '#7a5a4a'], [V.S_LOJ]: ['lojistik', '#dfe2e2', '#2f6f9f'], [V.S_AVM]: ['avm', '#e9e4da', '#c0392b'], [V.S_HAN]: ['han', '#dcc7a0', '#9a5238'], [V.S_BARRACKS]: ['barracks', '#e6d3a8', '#94503a'] };
+    [V.S_DEPO]: ['depo', '#cdb393', '#8a4a38'], [V.S_ATOLYE]: ['atolye', '#dcb090', '#94553c'], [V.S_MARANGOZ]: ['marangoz', '#c79a68', '#7a4f36'], [V.S_DOKUM]: ['dokum', '#a8806a', '#55504c'],
+    [V.S_LUMBER]: ['lumber', '#b08a5e', '#6b4a38'], [V.S_QUARRY]: ['quarry', '#fff', '#fff'], [V.S_COAL]: ['coal', '#8f8272', '#4a4644'], [V.S_IRON]: ['iron', '#b08a6a', '#6b4438'], [V.S_METRO]: ['metro', '#fff', '#c0392b'], [V.S_WIND]: ['wind', '#fff', '#fff'], [V.S_VFARM]: ['vfarm', '#e6ece6', '#fff'],
+    [V.S_FAYTON]: ['fayton', '#d9b98c', '#8a4a38'], [V.S_GOZCU]: ['gozcu', '#d3c6a8', '#5a6b74'], [V.S_KIZKULE]: ['kizkule', '#f3ecdc', '#7f8f98'], [V.S_BUS]: ['busstop', '#fff', '#2e6fb0'], [V.S_CEMENT]: ['cement', '#c6c0b4', '#77736c'], [V.S_TRAM]: ['tramstop', '#fff', '#3f6b5a'],
+    [V.S_HYDRO]: ['hydro', '#e3d8bf', '#5f6f78'], [V.S_SMALLSQ]: ['smallsq', '#fff', '#fff'], [V.S_MILL]: ['mill', '#f1e9d8', '#7a4f3c'], [V.S_FOUNTAIN]: ['fountain', '#fff', '#fff'] };
+  const BIG_MODEL = { [V.S_FACTORY]: ['factory', '#b56a4c', '#5f6468'], [V.S_POWER]: ['power', '#a85a42', '#4f4a47'], [V.S_TECH]: ['tech', '#dfe6e8', '#5b7f8c'], [V.S_SANAYI]: ['sanayi', '#d3cbbb', '#7a5a4a'], [V.S_LOJ]: ['lojistik', '#dfe2e2', '#2f6f9f'], [V.S_AVM]: ['avm', '#e9e4da', '#c0392b'], [V.S_HAN]: ['han', '#dcc7a0', '#9a5238'], [V.S_BARRACKS]: ['barracks', '#e6d3a8', '#94503a'],
+    [V.S_SQUARE]: ['square', '#fff', '#fff'], [V.S_BIGSQ]: ['bigsq', '#fff', '#fff'], [V.S_SAHA]: ['saha', '#fff', '#c0392b'], [V.S_HIPPO]: ['hippo', '#e6d9bb', '#8a4a38'], [V.S_TAPINAK]: ['tapinak', '#d8ccb0', '#fff'], [V.S_SARAY]: ['saray', '#f6efe0', '#7f97a6'], [V.S_RANCH]: ['ranch', '#a5402f', '#5a4a42'],
+    [V.S_NUCLEAR]: ['nuclear', '#dcd8ce', '#2f6f9f'], [V.S_RECYCLE]: ['recycle', '#6f9f78', '#4a5f50'], [V.S_SOLAR]: ['solar', '#fff', '#fff'], [V.S_FUSION]: ['fusion', '#fff', '#fff'], [V.S_GAS]: ['gas', '#d8d4ca', '#2f6f9f'], [V.S_DUMP]: ['dump', '#c9bfa8', '#fff'] };
+  const DONE_MODEL = { aqueduct: ['#d8ccb0', '#9a5238'], rail: ['#d9b98c', '#6b4438'], quay: ['#e0cba6', '#8a4a38'], tower: ['#e6dcc4', '#5a6b74'], power: ['#a85a42', '#55504c'], sewer: ['#d3c6a8', '#5f7f78'], univ: ['#f1e6cc', '#8a4a38'], victory: ['#fff', '#fff'], dam: ['#d8d4ca', '#fff'], motorway: ['#d9b05a', '#77736c'], airport: ['#e6e2da', '#fff'], stadium: ['#fff', '#c0392b'],
+    metroline: ['#fff', '#c0392b'], osb: ['#cfd3d2', '#5f7f94'], techuni: ['#e6e2da', '#5b7f8c'], research: ['#e6eaeb', '#fff'], expo: ['#e6e2da', '#c0392b'], smart: ['#e3e8ea', '#fff'], hsr: ['#fff', '#c0392b'], climate: ['#e6eee6', '#fff'], forest: ['#fff', '#5a4a38'], renew: ['#e6eaeb', '#fff'] };
   const BK = ['box', 'roof', 'cyl', 'cone', 'pyr', 'blob'];
   function buildBuildings() { drawBuildings(); if (grow(BK)) drawBuildings(); }
   function drawBuildings() {
@@ -536,14 +543,6 @@ export function createView(canvas, G0) {
     BL = []; if (G.gov) bmodel('gov', G.gov.x + 1 - N / 2, G.gov.y + 1 - N / 2, govRot(), 1, PAL.govWall, '#8a4a38');
     for (let i = 0; i < N * N; i++) {
       const z = G.z[i], lv = G.lv[i], sv = G.sv[i];
-      if (sv === V.S_FOUNTAIN) {
-        const x = i % N, y = (i / N) | 0, cx = W(x), cz = W(y);
-        put(P.cyl, cx, 0, cz, 0.52, 0.1, 0.52, 0, PAL.stone);
-        put(P.cyl, cx, 0.02, cz, 0.42, 0.1, 0.42, 0, PAL.waterLit);
-        put(P.cyl, cx, 0.1, cz, 0.08, 0.36, 0.08, 0, PAL.stone);
-        put(P.cyl, cx, 0.42, cz, 0.18, 0.05, 0.18, 0, PAL.stone);
-        continue;
-      }
       if (V.isMultiCode(sv)) continue;   // çok kareli yapılar aşağıda
       if (sv && sv !== V.S_GOV) { drawService(i, sv); continue; }
       if (!z || !lv) continue;
@@ -552,10 +551,7 @@ export function createView(canvas, G0) {
       if (z === V.Z_FARM) {
         if (building) { put(P.box, cx + 0.2, 0, cz + 0.2, 0.08, 0.3 * pg + 0.05, 0.08, 0, PAL.timber); continue; }
         if (lv >= 2) {
-          part(P.box, cx, cz, rot, -0.22, 0, -0.18, 0.36, 0.28, 0.3, PAL.barn);
-          part(P.roof, cx, cz, rot, -0.22, 0.28, -0.18, 0.4, 0.18, 0.34, PAL.barnRoof);
-          part(P.cyl, cx, cz, rot, 0.08, 0, -0.26, 0.14, 0.5, 0.14, PAL.silo);
-          part(P.cone, cx, cz, rot, 0.08, 0.5, -0.26, 0.16, 0.12, 0.16, PAL.barnRoof);
+          bmodel('farm', cx, cz, rot, 1, pick(['#a5402f', '#b0563a', '#8f6a4a'], r2), '#5a4a42');
         } else if (r < 0.45) {
           part(P.cone, cx, cz, rot, (r2 - 0.5) * 0.5, 0, (r - 0.5) * 0.5, 0.2, 0.2, 0.2, PAL.hay);
         }
@@ -585,302 +581,33 @@ export function createView(canvas, G0) {
   function drawService(i, sv) {
     const x = i % N, y = (i / N) | 0, cx = W(x), cz = W(y), rot = facing(i), r = V.hash2(x, y, 77);
     if (SVC_MODEL[sv]) { const [k, a, b] = SVC_MODEL[sv]; bmodel(k, cx, cz, rot, 1, a, b); return; }
-    const B_ = (lx, ly, lz, sx, sy, sz, c) => part(P.box, cx, cz, rot, lx, ly, lz, sx, sy, sz, c);
-    const R_ = (lx, ly, lz, sx, sy, sz, c) => part(P.roof, cx, cz, rot, lx, ly, lz, sx, sy, sz, c);
-    if (sv === V.S_LUMBER) {
-      B_(-0.2, 0, -0.15, 0.4, 0.3, 0.34, '#8b6a45'); R_(-0.2, 0.3, -0.15, 0.44, 0.16, 0.38, '#5b4636');
-      for (const [a, b] of [[0, 0], [0.09, 0], [0.045, 0.08]]) B_(0.22 + a - 0.04, b, 0.18, 0.08, 0.08, 0.5, '#a07a4c');
-    } else if (sv === V.S_QUARRY) {
-      for (const [a, b, h] of [[-0.2, -0.15, 0.16], [0.05, -0.2, 0.22], [-0.1, 0.15, 0.12], [0.22, 0.12, 0.18]]) B_(a, 0, b, 0.2, h, 0.2, pick(PAL.rock, r + a));
-      B_(0.3, 0, -0.3, 0.05, 0.8, 0.05, '#6d5134'); B_(0.15, 0.78, -0.3, 0.4, 0.04, 0.04, '#6d5134');
-    } else if (sv === V.S_METRO) {
-      put(P.box, cx, 0, cz, 0.9, 0.04, 0.9, rot, '#bdb5a5'); B_(0, 0.04, 0, 0.6, 0.32, 0.4, '#d9dde0'); B_(0, 0.36, 0, 0.7, 0.05, 0.5, '#c0392b');
-      B_(0, 0.04, 0.21, 0.3, 0.22, 0.012, '#2b2f33'); B_(0.36, 0.04, 0.3, 0.04, 0.75, 0.04, '#3a3a3a'); B_(0.36, 0.72, 0.3, 0.16, 0.16, 0.04, '#c0392b');
-    } else if (sv === V.S_WIND) {
-      put(P.cyl, cx, 0, cz, 0.1, 2.4, 0.1, 0, '#eef0f2'); put(P.box, cx, 2.38, cz, 0.12, 0.12, 0.24, rot, '#eef0f2');
-      for (const a of [0, 2.09, 4.19]) { const sx = Math.cos(a) * 0.45, sy = Math.sin(a) * 0.45; put(P.box, cx + sx * Math.cos(rot), 2.44 + sy, cz - sx * Math.sin(rot), 0.9 * Math.abs(Math.cos(a)) + 0.05, 0.9 * Math.abs(Math.sin(a)) + 0.05, 0.02, rot, '#f6f7f8'); }
-    } else if (sv === V.S_VFARM) {
-      B_(0, 0, 0, 0.82, 2.4, 0.82, '#a9c9a0'); for (let k = 0; k < 7; k++) B_(0, 0.25 + k * 0.32, 0.415, 0.84, 0.12, 0.012, '#5a9446');
-      B_(0, 2.4, 0, 0.86, 0.06, 0.86, '#3f6b5a');
-    } else if (sv === V.S_FAYTON) {
-      put(P.box, cx, 0, cz, 0.8, 0.03, 0.4, rot, '#bdb5a5'); B_(0.3, 0.03, 0.12, 0.04, 0.6, 0.04, '#5b4636'); B_(0.3, 0.6, 0.12, 0.16, 0.12, 0.02, '#c9a24a');
-      B_(-0.1, 0.12, -0.05, 0.4, 0.22, 0.26, '#6b3d2a'); R_(-0.1, 0.34, -0.05, 0.44, 0.1, 0.3, '#2f2a26');
-      for (const a of [-0.25, 0.05]) part(P.cyl, cx, cz, rot, a, 0, -0.05, 0.16, 0.16, 0.03, '#3a3532');
-      B_(-0.48, 0.1, -0.05, 0.22, 0.16, 0.1, '#8a5a3a'); B_(-0.6, 0.2, -0.05, 0.08, 0.14, 0.07, '#8a5a3a');
-    } else if (sv === V.S_GOZCU) {
-      part(P.cyl, cx, cz, rot, 0, 0, 0, 0.5, 1.7, 0.5, '#c8bba0'); part(P.cyl, cx, cz, rot, 0, 1.7, 0, 0.58, 0.12, 0.58, '#b5a78b');
-      part(P.cone, cx, cz, rot, 0, 1.82, 0, 0.56, 0.7, 0.56, '#5a6b74'); for (const h2 of [0.5, 1.0, 1.4]) B_(0, h2, 0.25, 0.07, 0.14, 0.02, '#2f2a26');
-    } else if (sv === V.S_KIZKULE) {
-      put(P.cyl, cx, -0.1, cz, 0.86, 0.16, 0.86, 0, '#a39a86'); put(P.box, cx - 0.12, 0.06, cz, 0.42, 0.34, 0.4, 0, '#eee6d6'); put(P.roof, cx - 0.12, 0.4, cz, 0.46, 0.14, 0.44, 0, '#8a4a36');
-      put(P.cyl, cx + 0.18, 0.06, cz + 0.1, 0.24, 0.9, 0.24, 0, '#f2ece0'); put(P.cone, cx + 0.18, 0.96, cz + 0.1, 0.28, 0.4, 0.28, 0, '#5a6b74');
-    } else if (sv === V.S_BUS) {
-      put(P.box, cx, 0, cz, 0.8, 0.04, 0.4, rot, '#bdb5a5'); B_(0, 0.38, -0.1, 0.7, 0.03, 0.3, '#2e6fb0');
-      for (const a of [-0.3, 0.3]) part(P.cyl, cx, cz, rot, a, 0.04, -0.22, 0.03, 0.34, 0.03, '#3a3a3a');
-      B_(0, 0.04, -0.2, 0.5, 0.07, 0.08, '#6b6b6b'); B_(0.36, 0.04, 0.16, 0.03, 0.7, 0.03, '#3a3a3a'); B_(0.36, 0.7, 0.16, 0.14, 0.14, 0.02, '#2e6fb0');
-    } else if (sv === V.S_CEMENT) {
-      B_(-0.18, 0, 0.1, 0.5, 0.42, 0.5, '#b7b2a8'); R_(-0.18, 0.42, 0.1, 0.54, 0.14, 0.54, '#6f6c66');
-      part(P.cyl, cx, cz, rot, 0.25, 0, -0.2, 0.22, 0.75, 0.22, '#c9c5bc'); part(P.cone, cx, cz, rot, 0.25, 0.75, -0.2, 0.24, 0.12, 0.24, '#8d8a84');
-      B_(0.28, 0, 0.28, 0.06, 0.95, 0.06, '#8d8a84');
-    } else if (sv === V.S_TRAM) {
-      put(P.box, cx, 0, cz, 0.9, 0.05, 0.5, rot, '#bdb5a5');
-      B_(0, 0.42, -0.08, 0.8, 0.04, 0.34, '#3f6b5a');
-      for (const a of [-0.34, 0.34]) part(P.cyl, cx, cz, rot, a, 0.05, -0.2, 0.035, 0.38, 0.035, '#3a3a3a');
-      B_(0, 0.05, -0.18, 0.5, 0.08, 0.1, '#8a6845'); B_(0.4, 0.05, 0.18, 0.03, 0.75, 0.03, '#3a3a3a'); B_(0.4, 0.72, 0.18, 0.12, 0.1, 0.02, '#e8c66a');
-    } else if (sv === V.S_HYDRO) {
-      put(P.box, cx, -0.42, cz, 1.0, 0.62, 0.5, rot, '#b9b1a2'); put(P.box, cx, 0.2, cz, 0.5, 0.36, 0.42, rot, '#d8ccb0');
-      put(P.roof, cx, 0.56, cz, 0.56, 0.16, 0.48, rot, '#5f5852'); put(P.box, cx, -0.2, cz, 0.9, 0.06, 0.62, rot, PAL.waterLit);
-    } else if (sv === V.S_PIER) {
-      // Kıyıya bakan yönü bul
-      let d = [0, 1]; for (const [a, b] of DIRS) { const j = (y + b) * N + (x + a); if (x + a >= 0 && x + a < N && y + b >= 0 && y + b < N && G.t[j] !== V.T_WATER) { d = [a, b]; break; } }
-      const ang = Math.atan2(d[0], d[1]);
-      put(P.box, cx, 0.04, cz, 0.36, 0.05, 1.0, ang, '#8a6a42');
-      for (const s of [-0.35, 0.05, 0.4]) for (const t of [-0.15, 0.15]) put(P.box, cx + Math.sin(ang) * s + Math.cos(ang) * t, -0.35, cz + Math.cos(ang) * s - Math.sin(ang) * t, 0.05, 0.42, 0.05, ang, '#5b4636');
-      const bx = cx - Math.sin(ang) * 0.1 + Math.cos(ang) * 0.32, bz = cz - Math.cos(ang) * 0.1 - Math.sin(ang) * 0.32;
-      put(P.box, bx, -0.08, bz, 0.18, 0.08, 0.5, ang, '#7a4a2a'); put(P.box, bx, 0, bz, 0.02, 0.4, 0.02, ang, '#5b4636'); put(P.box, bx, 0.12, bz + 0.0, 0.01, 0.22, 0.18, ang, '#f1ece0');
-    } else if (sv === V.S_SMALLSQ) {
-      put(P.box, cx, 0, cz, 0.96, 0.025, 0.96, 0, '#cdbf9e');
-      put(P.box, cx - 0.22, 0, cz - 0.22, 0.06, 0.18, 0.06, 0, PAL.trunk); put(P.blob || P.cone, cx - 0.22, 0.12, cz - 0.22, 0.4, 0.45, 0.4, 0, PAL.leaf[3]);
-      B_(0.1, 0.025, 0.25, 0.36, 0.07, 0.1, '#8a6845');
-      put(P.cyl, cx + 0.3, 0, cz - 0.3, 0.03, 0.5, 0.03, 0, '#3a3a3a'); put(P.box, cx + 0.3, 0.5, cz - 0.3, 0.08, 0.08, 0.08, 0, '#f2d27a');
-    } else if (sv === V.S_MILL) {
-      part(P.cyl, cx, cz, rot, 0, 0, 0, 0.42, 0.72, 0.42, '#ece4d2'); part(P.cone, cx, cz, rot, 0, 0.72, 0, 0.5, 0.3, 0.5, '#6b4b3b');
-      B_(0, 0.72, 0.26, 0.07, 0.95, 0.03, '#8a6a42'); B_(0, 1.16, 0.26, 0.95, 0.07, 0.03, '#8a6a42');
-      B_(0, 0, 0.22, 0.14, 0.24, 0.02, '#4b3a2c');
-    } else if (sv === V.S_LEVEE) {
-      put(P.box, cx, 0, cz, 0.98, 0.2, 0.98, 0, '#7f8f55'); put(P.box, cx, 0.2, cz, 0.7, 0.06, 0.7, 0, '#8ea05f');
-    } else if (sv === V.S_COAL || sv === V.S_IRON) {
-      const pile = sv === V.S_COAL ? '#262524' : '#8a4b2e';
-      B_(-0.2, 0, 0.12, 0.44, 0.3, 0.36, sv === V.S_COAL ? '#55504a' : '#6b5040'); R_(-0.2, 0.3, 0.12, 0.48, 0.14, 0.4, '#3a3532');
-      B_(0.14, 0, -0.26, 0.04, 0.9, 0.04, '#5a4430'); B_(0.34, 0, -0.26, 0.04, 0.9, 0.04, '#5a4430'); B_(0.24, 0.88, -0.26, 0.28, 0.06, 0.06, '#5a4430');
-      part(P.cyl, cx, cz, rot, 0.24, 0.8, -0.26, 0.14, 0.03, 0.14, '#3a3532');
-      part(P.cone, cx, cz, rot, 0.24, 0, 0.18, 0.3, 0.18, 0.3, pile);
+    if (sv === V.S_PIER) {      // kıyıya bakan yönü bul
+      let d = [0, 1]; for (const [a, b] of DIRS) if (inMap(x + a, y + b) && G.t[(y + b) * N + x + a] !== V.T_WATER) { d = [a, b]; break; }
+      bmodel('pier', cx, cz, Math.atan2(d[0], d[1]), 1, pick(['#7a3a2a', '#2f5a7a', '#3f6b4a'], r), '#fff');
+    } else if (sv === V.S_LEVEE) {      // set komşusuna göre uzanır; köşede iki yön birden
+      const L = (a, b) => inMap(x + a, y + b) && G.sv[(y + b) * N + x + a] === V.S_LEVEE, h = L(-1, 0) || L(1, 0), v = L(0, -1) || L(0, 1);
+      if (h || !v) bmodel('levee', cx, cz, 0, 1, '#fff', '#fff'); if (v) bmodel('levee', cx, cz, Math.PI / 2, 1, '#fff', '#fff');
     }
   }
 
   /* 2×2 yapılar: meydan, şantiye, tamamlanmış görev anıtları */
   function drawMulti(m) {
     const cx = m.x - N / 2 + (m.w || 2) / 2, cz = m.y - N / 2 + (m.h || 2) / 2;
-    // Döndürülmüş bina: bütün model merkez etrafında 90° çevrilir
-    const put = m.r ? (p, x, y, z, sx, sy, sz, rot, c) => basePut(p, cx + (z - cz), y, cz - (x - cx), sx, sy, sz, rot + Math.PI / 2, c) : basePut;
-    const Bx = (x, y, z, sx, sy, sz, c) => put(P.box, cx + x, y, cz + z, sx, sy, sz, 0, c);
     if (BIG_MODEL[m.k]) { const [k, a, b] = BIG_MODEL[m.k]; bmodel(k, cx, cz, m.r ? Math.PI / 2 : 0, 1, a, b); return; }
-    if (m.k === V.S_SQUARE) {
-      Bx(0, 0, 0, 1.94, 0.03, 1.94, '#cdbf9e');
-      Bx(0, 0.03, 0, 0.42, 0.22, 0.42, PAL.stone); put(P.cyl, cx, 0.25, cz, 0.16, 0.5, 0.16, 0, '#7d6b48'); put(P.cone, cx, 0.75, cz, 0.12, 0.14, 0.12, 0, '#7d6b48');
-      for (const [a, b] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) {
-        put(P.box, cx + a, 0, cz + b, 0.06, 0.2, 0.06, 0, PAL.trunk); put(P.cone, cx + a, 0.14, cz + b, 0.42, 0.6, 0.42, 0, PAL.leaf[1]);
-      }
-      for (const [a, b, w, d] of [[0, -0.42, 0.5, 0.1], [0, 0.42, 0.5, 0.1], [-0.42, 0, 0.1, 0.5], [0.42, 0, 0.1, 0.5]]) Bx(a, 0.03, b, w, 0.08, d, '#8a6845');
-      return;
+    if (m.k === V.S_PSTATION || m.k === V.S_FSTATION) {      // peron raya bakar
+      const R_ = (a, b) => inMap(a, b) && G.rl && G.rl[b * N + a], w = m.w || 2, h = m.h || 1, p = m.k === V.S_PSTATION; let n = 0;
+      for (let k = 0; k < (m.r ? h : w); k++) n += m.r ? (R_(m.x + w, m.y + k) ? 1 : 0) - (R_(m.x - 1, m.y + k) ? 1 : 0) : (R_(m.x + k, m.y + h) ? 1 : 0) - (R_(m.x + k, m.y - 1) ? 1 : 0);
+      bmodel(p ? 'pstation' : 'fstation', cx, cz, (m.r ? Math.PI / 2 : 0) + (n < 0 ? Math.PI : 0), 1, p ? '#ecd3a4' : '#b0745a', p ? '#8a4a38' : '#55504c'); return;
     }
-    if (m.k === V.S_SAHA) {
-      Bx(0, 0, 0, 2.94, 0.03, 1.94, '#6fa04a');
-      for (let k = -1.2; k <= 1.2; k += 0.4) Bx(k + 0.1, 0.03, 0, 0.2, 0.005, 1.5, '#7fb058');
-      Bx(0, 0.035, 0, 0.03, 0.01, 1.5, '#f4f6f8'); Bx(0, 0.035, 0.75, 2.5, 0.01, 0.03, '#f4f6f8'); Bx(0, 0.035, -0.75, 2.5, 0.01, 0.03, '#f4f6f8');
-      for (const a of [-1.25, 1.25]) { Bx(a, 0.035, 0, 0.03, 0.01, 1.5, '#f4f6f8'); Bx(a, 0.03, -0.2, 0.03, 0.2, 0.03, '#f4f6f8'); Bx(a, 0.03, 0.2, 0.03, 0.2, 0.03, '#f4f6f8'); Bx(a, 0.22, 0, 0.03, 0.03, 0.43, '#f4f6f8'); }
-      Bx(0, 0.03, -0.92, 2.2, 0.22, 0.14, '#c9c2b4'); Bx(0, 0.25, -0.95, 2.2, 0.04, 0.2, '#c0392b');
-      return;
+    if (m.k === V.S_PORT) {      // vinç suya bakar
+      let d = [0, 1]; for (const [a, b] of DIRS) { const tx = m.x + (a > 0 ? 2 : a < 0 ? -1 : 0), ty = m.y + (b > 0 ? 2 : b < 0 ? -1 : 0); if (inMap(tx, ty) && G.t[ty * N + tx] === V.T_WATER) { d = [a, b]; break; } }
+      bmodel('port', cx, cz, Math.atan2(d[0], d[1]), 1, '#b8674c', '#5f5852'); return;
     }
-    if (m.k === V.S_TAPINAK) {
-      Bx(0, 0, 0, 1.94, 0.03, 1.94, '#cdbf9e'); Bx(0, 0.03, -0.1, 1.4, 0.12, 1.0, '#ddd3bd');
-      for (let k = -0.55; k <= 0.56; k += 0.22) for (const b of [-0.5, 0.3]) if (!(k > 0.2 && b > 0)) put(P.cyl, cx + k, 0.15, cz + b, 0.1, 0.8, 0.1, 0, '#eee6d6');
-      Bx(-0.15, 0.95, -0.1, 1.0, 0.1, 1.0, '#e2d9c4'); Bx(0.55, 0.15, 0.35, 0.3, 0.12, 0.12, '#cfc5ae'); Bx(0.6, 0.03, 0.7, 0.5, 0.3, 0.3, '#b9a47e');
-      return;
+    if (m.k === V.S_SITE) {      // yapı, taşınan malzemeyle birlikte yükselir
+      const P0 = G.proj, p = P0 && V.PROJECTS[P0.i]; let f = 0; if (p) { let a = 0, b = 0; for (const k in p.needs) { a += P0.got[k] || 0; b += p.needs[k]; } f = b ? Math.min(1, a / b) : 0; }
+      bmodel('site', cx, cz, 0, 1, '#fff', '#fff'); bmodel('shell', cx, cz, 0, 0.06 + f * 0.94, '#d3c9b4', '#fff'); return;
     }
-    if (m.k === V.S_SARAY) {
-      Bx(0, 0, 0, 2.94, 0.03, 1.94, '#cdbf9e'); Bx(0, 0.03, -0.25, 2.7, 0.6, 1.0, '#f2ece0'); Bx(0, 0.63, -0.25, 2.74, 0.05, 1.04, '#c9b28e');
-      Bx(0, 0.03, -0.25, 0.8, 0.95, 1.04, '#f6f1e6'); put(P.blob, cx, 0.95, cz - 0.25, 0.6, 0.45, 0.6, 0, '#8fa6b8');
-      for (let k = -1.2; k <= 1.21; k += 0.24) Bx(k, 0.15, 0.255, 0.08, 0.3, 0.01, '#5a6b74');
-      for (const a of [-1, -0.5, 0.5, 1]) { put(P.box, cx + a, 0.03, cz + 0.7, 0.06, 0.2, 0.06, 0, PAL.trunk); put(P.cone, cx + a, 0.16, cz + 0.7, 0.32, 0.4, 0.32, 0, PAL.leaf[2]); }
-      return;
-    }
-    if (m.k === V.S_NUCLEAR) {
-      Bx(0, 0, 0, 1.94, 0.04, 1.94, '#a39a86');
-      put(P.cyl, cx - 0.45, 0.04, cz - 0.4, 0.95, 1.4, 0.95, 0, '#d8d4cc'); put(P.cyl, cx - 0.45, 1.44, cz - 0.4, 0.85, 0.06, 0.85, 0, '#bfbab0');
-      put(P.cyl, cx + 0.55, 0.04, cz + 0.4, 0.6, 0.6, 0.6, 0, '#e6e2da'); put(P.blob, cx + 0.55, 0.4, cz + 0.4, 0.62, 0.5, 0.62, 0, '#e6e2da');
-      Bx(0.5, 0.04, -0.5, 0.6, 0.4, 0.5, '#c8c2b6');
-      return;
-    }
-    if (m.k === V.S_RECYCLE) {
-      Bx(0, 0, 0, 1.94, 0.03, 1.94, '#8d8a84'); Bx(-0.2, 0.03, 0, 1.3, 0.55, 1.1, '#4f8a5a'); put(P.roof, cx - 0.2, 0.58, cz, 1.36, 0.2, 1.16, 0, '#3b4a40');
-      for (const [a, b, c2] of [[0.75, -0.6, '#2e6fb0'], [0.75, -0.2, '#d4ac0d'], [0.75, 0.2, '#27ae60']]) Bx(a, 0.03, b, 0.3, 0.25, 0.3, c2);
-      return;
-    }
-    if (m.k === V.S_SOLAR) {
-      Bx(0, 0, 0, 1.94, 0.02, 1.94, '#8fae5e');
-      for (let a = -0.7; a <= 0.71; a += 0.35) for (let b = -0.7; b <= 0.71; b += 0.47) { Bx(a, 0.02, b, 0.03, 0.12, 0.03, '#8d8a84'); put(P.box, cx + a, 0.14, cz + b, 0.3, 0.02, 0.38, 0, '#26456b'); }
-      return;
-    }
-    if (m.k === V.S_FUSION) {
-      Bx(0, 0, 0, 1.94, 0.05, 1.94, '#b3b8bc'); put(P.cyl, cx, 0.05, cz, 1.5, 0.5, 1.5, 0, '#dfe4e8'); put(P.blob, cx, 0.35, cz, 1.4, 1.0, 1.4, 0, '#cfd8de');
-      put(P.cyl, cx, 0.55, cz, 1.7, 0.04, 1.7, 0, '#6fc3e6'); for (const a of [-0.8, 0.8]) Bx(a, 0.05, 0.8, 0.25, 0.35, 0.25, '#9aa3a8');
-      return;
-    }
-    if (m.k === V.S_GAS) {
-      Bx(0, 0, 0, 1.94, 0.04, 1.94, '#a39a86');
-      Bx(-0.35, 0.04, 0.3, 1.1, 0.6, 0.9, '#c8c2b6'); Bx(-0.35, 0.64, 0.3, 1.14, 0.05, 0.94, '#5f6f78');
-      for (const [a, b] of [[0.55, -0.5], [0.55, 0.35]]) { put(P.cyl, cx + a, 0.04, cz + b, 0.5, 0.55, 0.5, 0, '#dcd8d0'); put(P.cone, cx + a, 0.59, cz + b, 0.52, 0.1, 0.52, 0, '#b9b4aa'); }
-      put(P.cyl, cx - 0.6, 0.04, cz - 0.6, 0.14, 1.6, 0.14, 0, '#d8d2c4'); put(P.cyl, cx - 0.6, 1.5, cz - 0.6, 0.16, 0.12, 0.16, 0, '#c0392b');
-      return;
-    }
-    if (m.k === V.S_RANCH) {
-      Bx(0, 0, 0, 2.94, 0.02, 1.94, '#8fae5e');
-      for (const [a, b, w, d] of [[0, -0.95, 2.9, 0.03], [0, 0.95, 2.9, 0.03], [-1.45, 0, 0.03, 1.9], [1.45, 0, 0.03, 1.9], [-0.3, 0.2, 0.03, 1.5]]) Bx(a, 0.02, b, w, 0.14, d, '#8a6a42');
-      Bx(-0.9, 0.02, -0.35, 0.9, 0.5, 0.7, PAL.barn); put(P.roof, cx - 0.9, 0.52, cz - 0.35, 0.96, 0.28, 0.76, 0, PAL.barnRoof);
-      put(P.cyl, cx - 0.9, 0.02, cz + 0.5, 0.26, 0.7, 0.26, 0, PAL.silo); put(P.cone, cx - 0.9, 0.72, cz + 0.5, 0.3, 0.16, 0.3, 0, PAL.barnRoof);
-      for (const [a, b, c2] of [[0.1, -0.5, '#f1ece0'], [0.5, -0.2, '#6b4b2e'], [0.9, -0.6, '#f1ece0'], [0.3, 0.4, '#3a3028'], [0.8, 0.5, '#f1ece0'], [1.2, 0.1, '#6b4b2e'], [1.15, 0.65, '#d8c9a8']]) {
-        Bx(a, 0.08, b, 0.2, 0.11, 0.1, c2); Bx(a + 0.11, 0.13, b, 0.07, 0.08, 0.07, c2);
-      }
-      put(P.cone, cx + 0.05, 0.02, cz + 0.75, 0.24, 0.2, 0.24, 0, PAL.hay); Bx(1.0, 0.02, -0.85, 0.5, 0.07, 0.1, '#7a5a3a');
-      return;
-    }
-    if (m.k === V.S_DUMP) {
-      Bx(0, 0, 0, 1.94, 0.03, 1.94, '#7d6f55');
-      for (const [a, b, w, d] of [[0, -0.95, 1.9, 0.04], [0, 0.95, 1.9, 0.04], [-0.95, 0, 0.04, 1.9], [0.95, 0, 0.04, 1.9]]) Bx(a, 0, b, w, 0.18, d, '#6b5a44');
-      for (const [a, b, s2, c2] of [[-0.4, -0.3, 0.8, '#6f6a5e'], [0.35, 0.2, 0.7, '#7a6a52'], [-0.2, 0.5, 0.5, '#5e5a50'], [0.5, -0.5, 0.45, '#857a66']]) put(P.cone, cx + a, 0.03, cz + b, s2, s2 * 0.45, s2, 0, c2);
-      Bx(0.6, 0.03, 0.65, 0.3, 0.16, 0.2, '#6b4b2e');
-      return;
-    }
-    if (m.k === V.S_PSTATION) {
-      Bx(0, 0, 0, 1.94, 0.06, 0.94, '#bdb5a5');
-      Bx(0, 0.06, -0.12, 1.3, 0.48, 0.5, '#d6b98c'); put(P.roof, cx, 0.54, cz - 0.12, 1.36, 0.22, 0.56, 0, '#5b4b44');
-      Bx(0, 0.5, 0.28, 1.9, 0.04, 0.34, '#4f5d68');
-      for (const a of [-0.8, -0.27, 0.27, 0.8]) put(P.cyl, cx + a, 0.06, cz + 0.4, 0.04, 0.44, 0.04, 0, '#3a3a3a');
-      Bx(0, 0.62, -0.12, 0.18, 0.18, 0.04, '#f4efe2');
-      for (const a of [-0.5, 0.1, 0.55]) Bx(a, 0.06, 0.22, 0.05, 0.12, 0.05, ['#7a3b2e', '#2e4a7a', '#4a6b3a'][Math.abs(Math.round(a * 10)) % 3]);
-      return;
-    }
-    if (m.k === V.S_FSTATION) {
-      Bx(0, 0, 0, 1.94, 0.04, 0.94, '#a89a80');
-      Bx(-0.35, 0.04, -0.1, 1.1, 0.55, 0.6, '#9c6b4a'); put(P.roof, cx - 0.35, 0.59, cz - 0.1, 1.16, 0.2, 0.66, 0, '#4a4440');
-      for (const [a, b] of [[0.5, 0.15], [0.68, 0.15], [0.5, -0.05], [0.68, 0.3]]) Bx(a, 0.04, b, 0.15, 0.15, 0.15, '#a07a4c');
-      Bx(0.75, 0.04, -0.3, 0.05, 0.95, 0.05, '#5a4430'); Bx(0.55, 0.95, -0.3, 0.45, 0.04, 0.04, '#5a4430');
-      return;
-    }
-    if (m.k === V.S_PORT) {
-      // Suya bakan kenar
-      let sx = 0, sz = 1;
-      for (const [a, b] of DIRS) { const tx = m.x + (a > 0 ? 2 : a < 0 ? -1 : 0), ty = m.y + (b > 0 ? 2 : b < 0 ? -1 : 0); if (tx >= 0 && ty >= 0 && tx < N && ty < N && G.t[ty * N + tx] === V.T_WATER) { sx = a; sz = b; break; } }
-      Bx(0, 0, 0, 1.94, 0.1, 1.94, '#b8ac94');
-      Bx(-sx * 0.4, 0.1, -sz * 0.4, sx ? 0.8 : 1.6, 0.6, sz ? 0.8 : 1.6, '#a9553a');
-      put(P.roof, cx - sx * 0.4, 0.7, cz - sz * 0.4, sx ? 0.86 : 1.66, 0.24, sz ? 0.86 : 1.66, sx ? Math.PI / 2 : 0, '#5f5852');
-      Bx(sx * 0.7, 0.1, sz * 0.7, 0.07, 1.4, 0.07, '#6d5134'); Bx(sx * 0.95, 1.45, sz * 0.95, sx ? 0.6 : 0.05, 0.05, sz ? 0.6 : 0.05, '#6d5134');
-      for (const [a, b] of [[0.25, 0.25], [0.45, 0.1], [0.1, 0.45]]) put(P.cyl, cx + a * (sz ? 1 : sx) + sx * 0.3, 0.1, cz + b * (sx ? 1 : sz) + sz * 0.3, 0.14, 0.18, 0.14, 0, '#7a5a3a');
-      return;
-    }
-    if (m.k === V.S_BIGSQ) {
-      put(P.cyl, cx, 0, cz, 2.9, 0.03, 2.9, 0, '#cdbf9e');
-      put(P.cyl, cx, 0.03, cz, 2.0, 0.02, 2.0, 0, '#86b55e');
-      put(P.cyl, cx, 0.05, cz, 1.2, 0.03, 1.2, 0, '#d9cdb2');
-      put(P.cyl, cx, 0.05, cz, 0.95, 0.16, 0.95, 0, PAL.stone); put(P.cyl, cx, 0.08, cz, 0.8, 0.14, 0.8, 0, PAL.waterLit);
-      put(P.cyl, cx, 0.2, cz, 0.12, 0.6, 0.12, 0, PAL.stone); put(P.cyl, cx, 0.78, cz, 0.36, 0.06, 0.36, 0, PAL.stone);
-      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.39, x = cx + Math.cos(a) * 1.15, z = cz + Math.sin(a) * 1.15;
-        put(P.box, x, 0, z, 0.06, 0.2, 0.06, 0, PAL.trunk); put(P.cone, x, 0.14, z, 0.36, 0.55, 0.36, 0, PAL.leaf[k % 5]); }
-      for (const [a, b] of [[1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]]) { put(P.cyl, cx + a, 0, cz + b, 0.03, 0.55, 0.03, 0, '#3a3a3a'); put(P.box, cx + a, 0.55, cz + b, 0.09, 0.09, 0.09, 0, '#f2d27a'); }
-      return;
-    }
-    if (m.k === V.S_HIPPO) {
-      put(P.cyl, cx, 0, cz, 3.8, 0.04, 2.7, 0, '#a98861');
-      put(P.cyl, cx, 0.04, cz, 2.9, 0.02, 1.8, 0, '#7fae58');
-      for (const a of [-1, 1]) put(P.box, cx + a * 0.5, 0.06, cz, 0.04, 0.04, 1.2, 0, '#f4efe2');
-      Bx(0, 0, -1.3, 2.9, 0.36, 0.34, '#d8ccb0'); put(P.roof, cx, 0.36, cz - 1.3, 2.95, 0.22, 0.4, 0, '#7b3f2e');
-      for (let k = -1.2; k <= 1.2; k += 0.4) Bx(k, 0.36, -1.1, 0.04, 0.05, 0.08, k % 0.8 === 0 ? PAL.crimson : '#efe6d2');
-      for (const [a, b, c] of [[1.35, 0.6, '#5a3a24'], [1.1, 0.75, '#2e2a26'], [-1.4, -0.4, '#8a5a34']]) { Bx(a, 0.04, b, 0.22, 0.12, 0.07, c); Bx(a + 0.1, 0.1, b, 0.06, 0.1, 0.06, c); }
-      for (const a of [-1.7, 1.7]) { put(P.cyl, cx + a, 0, cz - 1.25, 0.03, 0.9, 0.03, 0, '#5b5b5b'); Bx(a + 0.12, 0.78, -1.25, 0.22, 0.12, 0.01, PAL.crimson); }
-      return;
-    }
-    if (m.k === V.S_SITE) {
-      const P0 = G.proj, p = P0 && V.PROJECTS[P0.i];
-      let f = 0; if (p) { let a = 0, b = 0; for (const k in p.needs) { a += P0.got[k] || 0; b += p.needs[k]; } f = b ? a / b : 0; }
-      for (const [a, b, w, d] of [[0, -0.95, 1.9, 0.04], [0, 0.95, 1.9, 0.04], [-0.95, 0, 0.04, 1.9], [0.95, 0, 0.04, 1.9]]) Bx(a, 0, b, w, 0.16, d, '#8a6a42');
-      Bx(0, 0, 0, 1.5, 0.04, 1.5, '#a89a80');
-      Bx(0, 0.04, 0, 1.2, 0.05 + f * 0.9, 0.9, '#c9c0ad');
-      for (const [a, b] of [[-0.6, -0.45], [0.6, -0.45], [-0.6, 0.45], [0.6, 0.45]]) Bx(a, 0, b, 0.04, 0.2 + f * 1.1, 0.04, '#8a6a42');
-      Bx(0.75, 0, -0.75, 0.06, 1.6, 0.06, '#b5482f'); Bx(0.45, 1.56, -0.75, 0.7, 0.05, 0.05, '#b5482f');
-      for (const [a, b] of [[-0.7, 0.7], [-0.45, 0.72]]) Bx(a, 0, b, 0.2, 0.14, 0.2, '#9b7348');
-      return;
-    }
-    // Anıtlar
-    if (m.pid === 'aqueduct') {
-      for (const a of [-0.78, -0.26, 0.26, 0.78]) Bx(a, 0, 0, 0.2, 0.95, 0.3, '#cfc4ab');
-      Bx(0, 0.95, 0, 1.96, 0.22, 0.34, '#d8ceb6'); Bx(0, 1.17, 0, 1.96, 0.04, 0.16, PAL.waterLit);
-      Bx(-0.55, 0, 0.62, 0.6, 0.28, 0.5, '#bfb39a'); Bx(-0.55, 0.28, 0.62, 0.5, 0.02, 0.4, PAL.waterLit);
-    } else if (m.pid === 'rail') {
-      Bx(0, 0, -0.25, 1.6, 0.55, 0.7, '#b9895f'); put(P.roof, cx, 0.55, cz - 0.25, 1.66, 0.3, 0.76, 0, '#4f4a48');
-      Bx(0, 0, 0.3, 1.9, 0.1, 0.4, '#bdb5a5');
-      for (const b of [0.62, 0.78]) Bx(0, 0, b, 1.96, 0.04, 0.03, '#4a4a4a');
-      for (let a = -0.9; a <= 0.9; a += 0.2) Bx(a, 0, 0.7, 0.06, 0.02, 0.3, '#6b4b2e');
-      Bx(0, 0.86, -0.25, 0.2, 0.2, 0.2, PAL.govWall);
-    } else if (m.pid === 'quay') {
-      Bx(0, 0, 0, 1.9, 0.18, 1.9, '#b8ac94');
-      Bx(-0.5, 0.18, -0.4, 0.6, 0.4, 0.5, '#a9553a'); put(P.roof, cx - 0.5, 0.58, cz - 0.4, 0.66, 0.2, 0.56, 0, '#5f5852');
-      Bx(0.6, 0.18, 0.5, 0.06, 1.2, 0.06, '#6d5134'); Bx(0.35, 1.36, 0.5, 0.55, 0.05, 0.05, '#6d5134');
-      for (const [a, b] of [[0.2, 0.3], [0.35, 0.45], [0.1, 0.55]]) put(P.cyl, cx + a, 0.18, cz + b, 0.14, 0.18, 0.14, 0, '#7a5a3a');
-    } else if (m.pid === 'power') {
-      Bx(0, 0, 0, 1.94, 0.05, 1.94, '#a39a86'); Bx(0, 0.05, 0.2, 1.7, 0.9, 1.2, '#93503a'); put(P.roof, cx, 0.95, cz + 0.2, 1.76, 0.3, 1.26, 0, '#4a4440');
-      for (const a of [-0.6, 0, 0.6]) { put(P.cyl, cx + a, 0.05, cz - 0.65, 0.24, 2.0, 0.24, 0, '#7a4634'); put(P.cyl, cx + a, 2.05, cz - 0.65, 0.28, 0.07, 0.28, 0, '#3a3532'); }
-      for (const a of [-0.55, 0, 0.55]) Bx(a, 0.3, 0.81, 0.3, 0.45, 0.012, '#f2d27a');
-    } else if (m.pid === 'sewer') {
-      Bx(0, 0, 0, 1.94, 0.05, 1.94, '#b3aa98'); put(P.cyl, cx - 0.3, 0.05, cz, 1.1, 0.7, 1.1, 0, '#c9bfa8'); put(P.cone, cx - 0.3, 0.75, cz, 1.2, 0.35, 1.2, 0, '#5f6f6a');
-      put(P.cyl, cx + 0.6, 0.05, cz + 0.4, 0.5, 0.22, 0.5, 0, '#8f8470'); put(P.cyl, cx + 0.6, 0.1, cz + 0.4, 0.4, 0.2, 0.4, 0, PAL.waterLit); Bx(0.3, 0.2, 0.4, 0.6, 0.1, 0.1, '#55504a');
-    } else if (m.pid === 'univ') {
-      Bx(0, 0, 0, 1.94, 0.08, 1.94, '#cdbf9e'); Bx(0, 0.08, -0.2, 1.7, 0.8, 1.0, '#efe6d2'); put(P.roof, cx, 0.88, cz - 0.2, 1.76, 0.24, 1.06, 0, '#7b3f2e');
-      for (const a of [-0.6, -0.3, 0, 0.3, 0.6]) put(P.cyl, cx + a, 0.08, cz + 0.42, 0.1, 0.72, 0.1, 0, '#f8f4ea');
-      Bx(0, 0.8, 0.42, 1.5, 0.1, 0.24, '#efe6d2'); put(P.cyl, cx, 1.0, cz - 0.2, 0.6, 0.25, 0.6, 0, '#efe6d2'); put(P.cone, cx, 1.25, cz - 0.2, 0.66, 0.42, 0.66, 0, '#5f8f8a');
-    } else if (m.pid === 'dam') {
-      Bx(0, 0, 0, 1.94, 0.1, 1.94, '#9aa0a0'); Bx(0, 0.1, -0.3, 1.94, 0.9, 0.5, '#c5c7c2');
-      Bx(0, 1.0, -0.3, 1.94, 0.06, 0.6, '#8d8f8a'); Bx(0, 0.1, 0.35, 1.9, 0.04, 1.1, PAL.waterLit);
-      for (const a of [-0.6, 0, 0.6]) Bx(a, 0.3, -0.04, 0.2, 0.5, 0.02, '#e8eef2');
-      Bx(0.6, 0.1, 0.6, 0.6, 0.45, 0.5, '#b7b2a8'); put(P.roof, cx + 0.6, 0.55, cz + 0.6, 0.64, 0.16, 0.54, 0, '#5f6f78');
-    } else if (m.pid === 'metroline') {
-      Bx(0, 0, 0, 1.96, 0.04, 1.96, '#cdbf9e'); Bx(0, 0.04, 0, 1.2, 0.5, 0.8, '#e6e9ec'); put(P.blob, cx, 0.4, cz, 1.3, 0.6, 0.9, 0, '#9fb4c4');
-      Bx(0, 0.04, 0.55, 0.5, 0.32, 0.3, '#2b2f33'); Bx(0.8, 0.04, 0.8, 0.05, 1.0, 0.05, '#3a3a3a'); Bx(0.8, 0.98, 0.8, 0.24, 0.24, 0.05, '#c0392b');
-    } else if (m.pid === 'osb') {
-      Bx(0, 0, 0, 1.96, 0.03, 1.96, '#9a8f7c'); for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5]]) { Bx(a, 0.03, b, 0.85, 0.5, 0.85, '#b7b2a8'); for (const k of [-0.28, 0, 0.28]) put(P.roof, cx + a + k, 0.53, cz + b, 0.28, 0.14, 0.85, 0, '#5f6f78'); }
-      put(P.cyl, cx + 0.5, 0.03, cz + 0.5, 0.18, 1.5, 0.18, 0, '#8e3527');
-    } else if (m.pid === 'techuni' || m.pid === 'research') {
-      Bx(0, 0, 0, 1.96, 0.05, 1.96, '#9db07a'); Bx(-0.3, 0.05, -0.3, 1.1, m.pid === 'research' ? 1.6 : 1.0, 1.0, '#cfd8de'); Bx(0.55, 0.05, 0.45, 0.7, 0.6, 0.7, '#9fb4c4');
-      put(P.blob, cx - 0.3, m.pid === 'research' ? 1.5 : 0.9, cz - 0.3, 0.8, 0.6, 0.8, 0, m.pid === 'research' ? '#6fc3e6' : '#e8eef2');
-    } else if (m.pid === 'expo') {
-      Bx(0, 0, 0, 1.96, 0.04, 1.96, '#cdbf9e'); put(P.blob, cx, 0.0, cz, 1.8, 1.2, 1.6, 0, '#e6e9ec'); for (let k = -0.6; k <= 0.6; k += 0.3) Bx(k, 0.04, 0.85, 0.04, 1.0, 0.04, '#5b5b5b');
-      for (const [a, c2] of [[-0.6, '#c0392b'], [-0.3, '#2e6fb0'], [0, '#27ae60'], [0.3, '#d4ac0d'], [0.6, '#8e44ad']]) Bx(a + 0.08, 0.86, 0.85, 0.14, 0.1, 0.01, c2);
-    } else if (m.pid === 'smart') {
-      Bx(0, 0, 0, 1.96, 0.04, 1.96, '#cdbf9e'); Bx(0, 0.04, 0, 0.9, 2.2, 0.9, '#8fa6b8'); for (let k = 0; k < 6; k++) Bx(0, 0.3 + k * 0.33, 0.455, 0.92, 0.04, 0.012, '#6fc3e6');
-      put(P.cyl, cx, 2.24, cz, 0.04, 0.6, 0.04, 0, '#3a3a3a'); put(P.cyl, cx, 2.8, cz, 0.12, 0.06, 0.12, 0, '#6fc3e6');
-    } else if (m.pid === 'hsr') {
-      Bx(0, 0, 0, 1.96, 0.05, 1.96, '#bdb5a5'); put(P.blob, cx, 0.05, cz - 0.2, 1.9, 0.8, 1.0, 0, '#cfd8de'); Bx(0, 0.05, 0.6, 1.96, 0.06, 0.5, '#8e877b');
-      Bx(0, 0.11, 0.6, 1.5, 0.18, 0.2, '#f4f6f8'); Bx(0.7, 0.11, 0.6, 0.12, 0.14, 0.2, '#c0392b');
-    } else if (m.pid === 'climate' || m.pid === 'forest') {
-      Bx(0, 0, 0, 1.96, 0.03, 1.96, m.pid === 'forest' ? '#5a8c43' : '#7fae58'); if (m.pid === 'climate') Bx(0.5, 0.03, 0.5, 0.8, 0.02, 0.8, PAL.waterLit);
-      for (let k = 0; k < 9; k++) { const a = -0.7 + (k % 3) * 0.7, b = -0.7 + ((k / 3) | 0) * 0.7; if (m.pid === 'climate' && a > 0 && b > 0) continue; put(P.box, cx + a, 0.03, cz + b, 0.07, 0.25, 0.07, 0, PAL.trunk); put(P.cone, cx + a, 0.2, cz + b, 0.5, m.pid === 'forest' ? 0.9 : 0.6, 0.5, 0, PAL.leaf[k % 5]); }
-    } else if (m.pid === 'renew') {
-      Bx(0, 0, 0, 1.96, 0.03, 1.96, '#8fae5e'); for (let a = -0.6; a <= 0.61; a += 0.4) put(P.box, cx + a, 0.14, cz + 0.4, 0.34, 0.02, 0.6, 0, '#26456b');
-      for (const a of [-0.5, 0.5]) { put(P.cyl, cx + a, 0.03, cz - 0.5, 0.08, 1.8, 0.08, 0, '#eef0f2'); Bx(a, 1.8, -0.5, 0.05, 0.8, 0.02, '#f6f7f8'); }
-    } else if (m.pid === 'motorway') {      // karayolları bakım merkezi: garaj, kamyonlar, tuz yığını
-      Bx(0, 0, 0, 1.94, 0.03, 1.94, '#8d8a84');
-      Bx(-0.3, 0.03, -0.35, 1.2, 0.6, 0.9, '#d8a23a'); put(P.roof, cx - 0.3, 0.63, cz - 0.35, 1.26, 0.2, 0.96, 0, '#5f5852');
-      for (const a of [-0.65, -0.3, 0.05]) Bx(a, 0.03, 0.11, 0.28, 0.4, 0.012, '#3b3a38');
-      for (const [a, b] of [[0.55, 0.35], [0.55, 0.75]]) { Bx(a, 0.03, b, 0.5, 0.16, 0.22, '#e07a1f'); Bx(a + 0.22, 0.03, b, 0.14, 0.26, 0.22, '#e07a1f'); }
-      put(P.cone, cx - 0.55, 0.03, cz + 0.6, 0.5, 0.3, 0.5, 0, '#e8e4da');
-    } else if (m.pid === 'airport') {
-      Bx(0, 0, 0, 1.96, 0.02, 1.96, '#8fae5e'); Bx(0.25, 0.02, 0, 0.5, 0.02, 1.96, '#5e5c59');
-      for (let k = -0.8; k <= 0.8; k += 0.4) Bx(0.25, 0.04, k, 0.04, 0.005, 0.18, '#f4efe2');
-      Bx(-0.55, 0.02, 0.3, 0.7, 0.4, 1.0, '#d8d2c4'); Bx(-0.55, 0.42, 0.3, 0.74, 0.04, 1.04, '#5f6f78');
-      put(P.cyl, cx - 0.55, 0.02, cz - 0.6, 0.14, 0.95, 0.14, 0, '#d8d2c4'); put(P.cyl, cx - 0.55, 0.97, cz - 0.6, 0.26, 0.16, 0.26, 0, '#4d6a80');
-      Bx(0.25, 0.05, -0.45, 0.12, 0.08, 0.55, '#eef0f2'); Bx(0.25, 0.08, -0.45, 0.55, 0.02, 0.12, '#eef0f2'); Bx(0.25, 0.09, -0.7, 0.2, 0.08, 0.04, '#c0392b');
-    } else if (m.pid === 'stadium') {
-      put(P.cyl, cx, 0, cz, 1.96, 0.45, 1.6, 0, '#cfc9bd'); put(P.cyl, cx, 0.3, cz, 1.5, 0.18, 1.14, 0, '#7fae58');
-      for (const a of [-0.25, 0.25]) Bx(a, 0.48, 0, 0.02, 0.01, 0.6, '#f4efe2');
-      for (const [a, b] of [[0.9, 0.7], [-0.9, 0.7], [0.9, -0.7], [-0.9, -0.7]]) { put(P.cyl, cx + a, 0, cz + b, 0.03, 1.2, 0.03, 0, '#5b5b5b'); Bx(a, 1.2, b, 0.16, 0.1, 0.04, '#f2d27a'); }
-    } else if (m.pid === 'victory') {
-      put(P.cyl, cx, 0, cz, 1.94, 0.04, 1.94, 0, '#cdbf9e'); put(P.cyl, cx, 0.04, cz, 1.0, 0.1, 1.0, 0, '#bdb5a5'); put(P.cyl, cx, 0.14, cz, 0.7, 0.1, 0.7, 0, '#c9c0ad');
-      Bx(0, 0.24, 0, 0.36, 0.5, 0.36, '#d9cdb2'); Bx(0, 0.74, 0, 0.24, 1.7, 0.24, '#e6dcc4'); put(P.pyr, cx, 2.44, cz, 0.3, 0.3, 0.3, 0, '#d4ac0d');
-      for (const [a, b] of [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) { put(P.cyl, cx + a, 0, cz + b, 0.03, 0.9, 0.03, 0, '#5b5b5b'); put(P.box, cx + a + 0.1, 0.78, cz + b, 0.2, 0.12, 0.01, 0, PAL.crimson); }
-    } else if (m.pid === 'tower') {
-      Bx(0, 0, 0, 1.94, 0.03, 1.94, '#cdbf9e');
-      Bx(0, 0.03, 0, 0.56, 2.1, 0.56, '#d9cdb2'); part(P.pyr, cx, cz, 0, 0, 2.13, 0, 0.66, 0.5, 0.66, '#5f5852');
-      for (const [a, b] of [[0, 0.29], [0, -0.29], [0.29, 0], [-0.29, 0]]) put(P.box, cx + a, 1.62, cz + b, a ? 0.02 : 0.3, 0.3, a ? 0.3 : 0.02, 0, '#f4efe2');
-    }
+    if (DONE_MODEL[m.pid]) bmodel('x_' + m.pid, cx, cz, 0, 1, ...DONE_MODEL[m.pid]);
   }
 
   /* ---------- trafik ve yayalar ----------
@@ -966,7 +693,7 @@ export function createView(canvas, G0) {
     }
     const fade = Math.max(dt, 0.016) * 2.5, blend = Math.min(1, dt * 4), jam = V.cache(G).jam;
     const life = (l) => { for (let q = l.length - 1; q >= 0; q--) { const g = l[q]; g.s = g.die ? g.s - fade : Math.min(1, g.s + fade); if (g.s <= 0) { l[q] = l[l.length - 1]; l.pop(); } } };
-    life(agents); life(folk); mReset('mover');
+    life(agents); life(folk);
     lineup.clear(); for (const g of agents) { const k = keyOf(g.i, g.din, g.lane), a = lineup.get(k); if (a) a.push(g); else lineup.set(k, [g]); }
     if (dt) for (const row of lineup.values()) {
       row.sort((a, b) => b.t - a.t);
@@ -986,7 +713,6 @@ export function createView(canvas, G0) {
     for (const g of agents) { g.o += (laneOff(g.i, g.lane) - g.o) * blend; along(g); mdl(g.k, 'mover', PT.x, heightAt(g), PT.z, PT.rot, g.s, g.s, g.s, g.c, '#ffffff'); }
     for (const g of folk) { if (dt) { g.t += dt * g.sp; if (g.t >= 1) advance(g, true); g.o += (g.side * walkOff(g.i) + g.j - g.o) * blend; } along(g); const s = g.s * g.z; mdl(g.k, 'mover', PT.x, heightAt(g) - 0.003, PT.z, PT.rot, s, s, s, g.c, g.p); }
     if (cam.dist < 50) for (const p of idle) if ((p.x - cam.tx) ** 2 + (p.z - cam.tz) ** 2 < R * R && p.w > LK.uNight.value * 0.7) mdl(p.w < 0.5 ? 'lady' : 'man', 'mover', p.x, 0.03, p.z, p.rot, 1, 1, 1, pick(['#7a3b2e', '#3f6f9a', '#4f7a4a', '#b9a88a', '#6a5a7a'], p.w * 7 % 1), '#3a3a40');
-    mFlush('mover');
   }
 
   /* ---------- önizleme, kapsama katmanı, seçim ---------- */
@@ -1146,15 +872,15 @@ export function createView(canvas, G0) {
       if (F_.length > 1 || (F_.length && P_.length)) add(F_.concat(P_.slice(0, 1)), 'f', 1);
     }
     for (const t of trains) { t.era = eraOf(t, yr); if (t.kind === 'p' && railSt[t.dest] && railSt[t.dest].h) t.kind = 'h'; }
-    if (!trains.length) { P.train.count = 0; flush(P.train); }
+    if (!trains.length) puffs = [];
   }
   const eraOf = (t, yr) => t.kind === 'h' && yr >= 2000 ? 3 : yr < 1950 ? 0 : yr < 1990 ? 1 : 2;
   function at(t, s) { const k = Math.max(0, Math.min(t.len - 1e-6, s)), i = Math.floor(k), f = k - i, a = t.pts[i], b = t.pts[i + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[0] - a[0], b[1] - a[1]), a[2] + (b[2] - a[2]) * f]; }
   const LOCO = ['#2b2b2b', '#b8452e', '#2f5d8a', '#f2f4f6'], PCAR = ['#2f6b45', '#3e6b4a', '#c9c2b4', '#f2f4f6'], FCAR = ['#6b4a32', '#5a5a5a', '#8a3a2a', '#3e5b7a', '#6b6b3a'];
-  let smokeT = 0;
+  let smokeT = 0, puffs = [];
   function stepTrain(dt) {
     if (!trains.length) return;
-    smokeT += dt; P.train.count = 0;
+    smokeT += dt; puffs = [];
     for (const t of trains) {
       const sp = [1.6, 2.2, 2.6, 4.2][t.era];
       const cars = t.kind === 'h' ? 5 : t.kind === 'f' ? 6 : 4, gap = t.era === 3 ? 0.58 : 0.62;
@@ -1175,32 +901,21 @@ export function createView(canvas, G0) {
       for (let k = 0; k < cars; k++) {
         const [x, z, rot, yb] = at(t, head - k * gap * t.dir);
         if (k === 0) {
-          put(P.train, x, yb, z, 0.3, t.era === 0 ? 0.26 : 0.3, 0.52, rot, LOCO[t.era]);
-          if (t.era === 3) put(P.train, x + Math.sin(rot) * 0.2 * t.dir, yb + 0.02, z + Math.cos(rot) * 0.2 * t.dir, 0.31, 0.12, 0.2, rot, '#c0392b');
-          if (t.era === 0) {
-            const fx = x + Math.sin(rot) * 0.15 * t.dir, fz = z + Math.cos(rot) * 0.15 * t.dir;
-            put(P.train, fx, yb + 0.26, fz, 0.07, 0.14, 0.07, rot, '#1e1e1e');
-            if (t.wait <= 0) for (let q = 0; q < 3; q++) { const u = ((smokeT * 0.9 + q / 3) % 1); put(P.train, fx - Math.sin(rot) * u * 0.5 * t.dir, yb + 0.44 + u * 0.5, fz - Math.cos(rot) * u * 0.5 * t.dir, 0.08 + u * 0.16, 0.08 + u * 0.12, 0.08 + u * 0.16, 0, u < 0.5 ? '#d8d6d0' : '#eceae4'); }
-          }
+          mdl('loco' + t.era, 'mover', x, yb, z, rot + (t.dir < 0 ? Math.PI : 0), 1, 1, 1, LOCO[t.era], '#fff');
+          if (t.era === 0 && t.wait <= 0) puffs.push([x + Math.sin(rot) * 0.17 * t.dir, yb + 0.34, z + Math.cos(rot) * 0.17 * t.dir, Math.sin(rot) * t.dir, Math.cos(rot) * t.dir]);
         } else if (t.kind === 'f') {
-          const col = FCAR[(k + (t.pts.length % 3)) % FCAR.length], open = k % 2 === 1;
-          put(P.train, x, yb, z, 0.27, open ? 0.14 : 0.24, 0.52, rot, open ? '#4a3a2e' : col);
-          if (open) put(P.train, x, yb + 0.14, z, 0.22, 0.08, 0.44, rot, ['#2a2a2a', '#9a8f7c', '#8a5a3a'][k % 3]);     // kömür, taş, kereste
-        } else {
-          put(P.train, x, yb, z, 0.29, t.era === 3 ? 0.3 : 0.3, 0.56, rot, PCAR[t.era]);
-          put(P.train, x, yb + 0.14, z, 0.3, 0.08, 0.5, rot, t.era >= 2 ? '#1f2d3a' : '#f2d27a');             // pencere şeridi
-          put(P.train, x, yb + 0.3, z, 0.24, 0.03, 0.54, rot, t.era >= 2 ? '#8d959c' : '#3a3532');           // çatı
-        }
+          if (k % 2 === 1) mdl('opencar', 'mover', x, yb, z, rot, 1, 1, 1, ['#2a2a2a', '#a89c88', '#a5713f'][k % 3], '#fff');      // kömür, taş, kereste
+          else mdl('boxcar', 'mover', x, yb, z, rot, 1, 1, 1, FCAR[(k + (t.pts.length % 3)) % FCAR.length], '#fff');
+        } else mdl(t.era === 3 ? 'pcar3' : 'pcar', 'mover', x, yb, z, rot, 1, 1, 1, PCAR[t.era], '#fff');
       }
     }
-    flush(P.train);
   }
 
   /* Nehir limanı varken nehirde yelkenli mavnalar gider gelir */
   let boats = [], river = null;
   function syncBoats() {
     const c = V.cache(G);
-    if (!c.cnt.port) { boats = []; P.boat.count = 0; flush(P.boat); return; }
+    if (!c.cnt.port) { boats = []; return; }
     river = [];
     for (let y = 0; y < N; y++) { let s = 0, k = 0; for (let x = 0; x < N; x++) if (G.t[y * N + x] === V.T_WATER) { s += x; k++; } river.push(k ? s / k : null); }
     if (river.some(v => v == null)) { boats = []; return; }
@@ -1208,7 +923,7 @@ export function createView(canvas, G0) {
   }
   function stepBoats(dt) {
     if (!boats.length || !river) return;
-    P.boat.count = 0;
+    const yrB = V.yearOf(G);
     for (const b of boats) {
       b.s += dt * 0.5 * b.dir;
       if (b.s > N + 3) b.s = -3; if (b.s < -3) b.s = N + 3;
@@ -1216,11 +931,8 @@ export function createView(canvas, G0) {
       const a = river[i], c = river[Math.min(N - 1, i + 1)], x = a + (c - a) * f + 0.5 + 0.28 * b.dir;
       const rot = Math.atan2((c - a), 1) * b.dir + (b.dir < 0 ? Math.PI : 0);
       const wx = x - N / 2, wz = b.s - N / 2 + 0.5;
-      put(P.boat, wx, -0.13, wz, 0.22, 0.1, 0.6, rot, b.col);
-      put(P.boat, wx, -0.03, wz, 0.02, 0.5, 0.02, rot, '#5b4636');
-      put(P.boat, wx + Math.cos(rot) * 0.02, 0.05, wz - Math.sin(rot) * 0.02, 0.015, 0.36, 0.3, rot, '#f1ece0');
+      mdl(yrB >= 1930 ? 'barge' : 'sail', 'mover', wx, -0.15, wz, rot + (b.dir < 0 ? Math.PI : 0), 1, 1, 1, b.col, '#fff');
     }
-    flush(P.boat);
   }
 
   function syncAll() { N = G.N; lastTv = G.tv; buildTerrain(); buildRoads(); buildTrees(); buildGov(); buildBuildings(); buildFlats(); buildOverlay(); syncAgents(); syncTrain(); syncBoats(); buildOwn(); }
@@ -1259,9 +971,9 @@ export function createView(canvas, G0) {
     stacks = []; const add = (x, y, h, k) => stacks.push({ x: x - N / 2, z: y - N / 2, h, k }), c = V.cache(G);
     for (let i = 0; i < N * N; i++) {
       const sv = G.sv[i], x = i % N, y = (i / N) | 0; if (!sv) { if (G.z[i] === V.Z_RES && G.lv[i] >= 2 && G.lv[i] <= 3 && G.pg[i] >= 1 && V.hash2(x, y, 61) < 0.12) add(x + 0.6, y + 0.45, 1.05, 0.45); continue; }
-      if (sv === V.S_DOKUM && c.served[i]) { const a = facing(i), q = Math.cos(a), w = Math.sin(a); add(x + 0.5 + 0.1 * q - 0.38 * w, y + 0.5 - 0.1 * w - 0.38 * q, 1.22, 1); } else if (sv === V.S_COAL && c.served[i]) add(x + 0.6, y + 0.4, 0.6, 0.8);
+      if (sv === V.S_DOKUM && c.served[i]) { const a = facing(i), q = Math.cos(a), w = Math.sin(a); add(x + 0.5 + 0.1 * q - 0.38 * w, y + 0.5 - 0.1 * w - 0.38 * q, 1.22, 1); } 
     }
-    for (const m of G.multi || []) if (m.k === V.S_FACTORY || m.k === V.S_POWER || m.k === V.S_CEMENT) { const z = m.k === V.S_POWER ? -0.68 : -0.62; for (const x of [-0.5, 0.3]) add(m.x + 1 + (m.r ? z : x), m.y + 1 + (m.r ? -x : z), 1.72, 1.5); } else if (m.k === V.S_NUCLEAR) add(m.x + 0.55, m.y + 0.6, 1.5, 3);
+    for (const m of G.multi || []) if (m.k === V.S_FACTORY || m.k === V.S_POWER || m.k === V.S_CEMENT) { const z = m.k === V.S_POWER ? -0.68 : -0.62; for (const x of [-0.5, 0.3]) add(m.x + 1 + (m.r ? z : x), m.y + 1 + (m.r ? -x : z), 1.72, 1.5); } else if (m.k === V.S_NUCLEAR) { add(m.x + (m.r ? 0.58 : 0.55), m.y + (m.r ? 1.45 : 0.58), 1.5, 3); }
   }
   function stepSmoke() {
     const p = P.smoke; p.count = 0; if (cam.dist > 46) { flush(p); return; }
@@ -1270,19 +982,20 @@ export function createView(canvas, G0) {
       if ((s.x - cam.tx) ** 2 + (s.z - cam.tz) ** 2 > R2 || n >= 90) continue; n++;
       for (let q = 0; q < 4; q++) { const u = (clock * 0.16 + q / 4 + s.x * 0.37) % 1, w = (0.1 + u * 0.3) * (0.6 + s.k * 0.4), f = Math.sin(Math.min(1, u * 5) * 1.57) * (1 - u); put(p, s.x + u * u * 0.7 + Math.sin(u * 7 + s.z) * 0.04, s.h + u * 1.2 * (0.6 + s.k * 0.3), s.z + u * 0.25, w * (0.3 + f), w * (0.3 + f) * 0.8, w * (0.3 + f), u * 4, s.k > 2 ? '#ffffff' : s.k >= 1 ? '#a29c94' : '#d9d5cc'); }
     }
+    for (const [x, y, z, dx, dz] of puffs) for (let q = 0; q < 6; q++) { const u = (smokeT * 0.7 + q / 6) % 1, w = 0.07 + u * 0.26; put(p, x - dx * u * 0.9, y + u * 0.55, z - dz * u * 0.9, w, w * 0.85, w, u * 5, u < 0.35 ? '#c9c5be' : '#efece6'); }
     flush(p);
   }
+  function stepMovers(dt, running) { mReset('mover'); stepAgents(dt * Math.sqrt(running)); stepTrain(dt * running); stepBoats(dt * running); mFlush('mover'); }
   function frame(dt, running) {
     clock += dt;
-    stepAgents(dt * Math.sqrt(running || 0));
-    if (running) { stepTrain(dt * running); stepBoats(dt * running); }
+    stepMovers(dt, running || 0);
     if (govGroup) govGroup.traverse(o => { if (o.userData.flag) o.rotation.y = Math.sin(clock * 2.2) * 0.25; });
     // Zayıf telefon: kareler yavaşsa çözünürlük kademeli düşer (kendiliğinden, bir daha yükselmez)
     if (document.visibilityState === 'visible') { slowT += dt; if (++slowN >= 90) { const pr = renderer.getPixelRatio(); if (slowT / slowN > 0.036 && pr > 1) { renderer.setPixelRatio(Math.max(1, pr - 0.25)); resize(); } slowT = slowN = 0; } }
     sky3(dt); stepSmoke(dt); repack();
     renderer.render(scene, camera);
   }
-  function setGame(g) { G = g; N = G.N; agents = []; folk = []; syncAll(); cam.tx = 0; cam.tz = 0; placeCamera(); stepAgents(0); }
+  function setGame(g) { G = g; N = G.N; agents = []; folk = []; trains = []; trainSig = ''; syncAll(); cam.tx = 0; cam.tz = 0; placeCamera(); stepMovers(0, 0); }
 
   resize(); syncAll(); placeCamera();
   return { setGame, syncAll, syncDay, syncBuild, frame, resize, tileAt, screenOf, pan, zoomAt, rotate, focus, setPreview, setOverlay, select, cam, renderer,
@@ -1330,6 +1043,7 @@ function dress(mat, U, kind) {
         vColor.rgb = color * (t1_ ? instanceColor.rgb : t2_ ? tint2 : vec3(1.));`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLP = position; vec4 wp_ = vec4(position, 1.);
+        ${kind === 'model' ? 'if (aM.x > 35.) { float an_ = uTime * 1.1 + vR * 6.; vec2 hb_ = vec2(aM.x - 40., aM.y), d_ = position.xy - hb_; transformed.xy = hb_ + vec2(d_.x * cos(an_) - d_.y * sin(an_), d_.x * sin(an_) + d_.y * cos(an_)); }' : ''}
         ${kind === 'mover' ? 'if (aM.x > 9.5 && aM.x < 13.5) { float ph_ = sin((instanceMatrix[3].x + instanceMatrix[3].z) * 62.); float hip_ = aM.x < 11.5 ? .066 : .114; float sg_ = (aM.x < 10.5 || (aM.x > 11.5 && aM.x < 12.5)) ? 1. : -1.; transformed.z += sg_ * ph_ * (hip_ - position.y) * .75; }' : ''}
         #ifdef USE_INSTANCING
           vec3 sc_ = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));

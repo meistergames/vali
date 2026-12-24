@@ -133,3 +133,8 @@ Kod © Mehmet. Three.js © three.js yazarları, MIT lisansı (`vendor/three/LICE
 - **Trafik**: yoldaki araç sayısı trafik katmanındaki yoğunluktan gelir. Araçlar önündekini bekler, kalabalık kavşakta sırayla geçer. At arabası → ilk otomobiller → bugünkü araçlar.
 - **Yol yükselince** şerit, hız, kaldırım, yaya geçidi ve araç sayısı kendiliğinden değişir.
 - Ekranda görünmeyen binalar çizilmez, uzaktakiler sade modelle çizilir.
+
+## Sürüm 0.14: bütün yapılar yeni çizimde
+- Ocak ve madenler, istasyonlar, liman, iskele, su santrali, duraklar, meydanlar, hipodrom, futbol sahası, çiftlik, santraller, turizm yapıları ve on yıllık görevlerin 22 yapısı yeniden modellendi. Şantiyedeki bina taşınan malzemeyle yükselir.
+- Yel değirmeni ve rüzgâr türbini döner (`aM.x` 39-41). İstasyonun peronu raya, limanın vinci suya bakar.
+- Buharlı, dizel, elektrikli ve hızlı tren; yolcu, kapalı ve açık yük vagonu; yelkenli ve 1930'dan sonra yük mavnası.

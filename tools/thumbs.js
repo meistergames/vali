@@ -21,8 +21,8 @@ const { chromium } = require(process.env.PLAYWRIGHT || '/opt/npm-tools/node_modu
         else g.sv[C] = d.code;
         for (let x = 36; x < 60; x++) if (!d.onWater && k !== 'levee') g.r[(48 + h) * N + x] = 1; }
       VL.touch(g); v.setGame(g); v.setTime(0.24); v.settle();
-      const tall = { road: 1.5, roadup: 1.5, rail: 1.5, levee: 1.6, wind: 2.3, mill: 1.35, fire: 1.2, nuclear: 1.35, power: 1.2, kizkule: 1.5, gozcu: 1.8, vfarm: 1.9, tech: 1.1, hospital: 1.15, saray: 1, factory: 1.15, port: 1.2, dokum: 1.2 }[k] || 1; v.focus(C + ((h - 1) >> 1) * N + ((w - 1) >> 1), (w * h === 1 ? 2.75 : 1.5 + Math.max(w, h) * 1.35) * tall);
-      v.camera.setViewOffset(480, 300, 0, -({ gozcu: 100, wind: 105, vfarm: 85, mill: 60, kizkule: 40, fire: 60, power: 60, factory: 45 }[k] || (w * h === 1 && !/^(road|rail|levee|fountain|smallsq|pier)/.test(k) ? 38 : 12)), 480, 300); v.frame(0.01, 0); const s = document.getElementById('map'); const sw = Math.min(s.width, s.height * 1.6); cx.drawImage(s, (s.width - sw) / 2, 0, sw, sw / 1.6, (n % TCOL) * CW, Math.floor(n / TCOL) * CH, CW, CH);
+      const tall = { gas: 1.25, road: 1.5, roadup: 1.5, rail: 1.5, levee: 1.6, wind: 2.3, mill: 1.35, fire: 1.2, nuclear: 1.5, power: 1.2, kizkule: 1.5, gozcu: 1.9, vfarm: 1.9, tech: 1.1, hospital: 1.15, saray: 1, factory: 1.15, port: 1.2, dokum: 1.2 }[k] || 1; v.focus(C + ((h - 1) >> 1) * N + ((w - 1) >> 1), (w * h === 1 ? 2.75 : 1.5 + Math.max(w, h) * 1.35) * tall);
+      v.camera.setViewOffset(480, 300, 0, -({ gozcu: 100, wind: 105, nuclear: 60, gas: 45, port: 35, vfarm: 85, mill: 60, kizkule: 40, fire: 60, power: 60, factory: 45 }[k] || (w * h === 1 && !/^(road|rail|levee|fountain|smallsq|pier)/.test(k) ? 38 : 12)), 480, 300); v.frame(0.01, 0); const s = document.getElementById('map'); const sw = Math.min(s.width, s.height * 1.6); cx.drawImage(s, (s.width - sw) / 2, 0, sw, sw / 1.6, (n % TCOL) * CW, Math.floor(n / TCOL) * CH, CW, CH);
       await new Promise(r => setTimeout(r));
     }
     return out.toDataURL('image/webp', 0.8);
