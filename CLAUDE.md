@@ -13,6 +13,9 @@ numbers close to historical reality. Landscape only, phone first, stylised 3D. D
 - `src/ui.js`: HUD, panels, touch input (`pointer*` on the canvas), game loop (1x = 2 s per game day, 30 days per month).
 - `tools/build.py` inlines css/engine/view/ui into `web/index.html`; Three.js is loaded from `web/vendor/` via an import map.
 - Look: shader extras live at the end of `view.js` (`dress(mat, U, kind)`, `waterMaterial`); day/night, seasons and fog in `sky3`. No post-processing (phone GPU).
+- `src/models.js`: merged low-poly models for buildings (`BUILDINGS`), vehicles and people (`MOVERS`); material codes are listed at its top.
+  `bmodel()` adds a building to the list `BL`; `packBuildings()` sends only visible ones to the GPU, far ones as the lite variant (`name~`).
+- Traffic in `view.js` (`syncAgents`/`stepAgents`): vehicle count per road tile comes from the engine's `c.jam` (same number as the traffic layer), lanes from the road class.
 - `public/thumbs.webp` (building cards) is rendered from the game itself: after adding a building or changing its model run
   `node tools/thumbs.js` (needs `web/` served on localhost:8765), then build again. Order = `THUMBS` in `ui.js`.
 - `public/demo.json` is the city behind the main menu for players without a save. UI: `#tools` is the bottom dock, `#flyout` the card strip.

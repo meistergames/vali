@@ -608,7 +608,7 @@ function gameHtml() {
   <button class="wide" id="gMenu">Ana menü</button>
   <p class="note">Oyun her ay ve uygulamadan çıkarken kendiliğinden kaydedilir.</p>
   <p class="note">Tek parmakla haritayı kaydır, iki parmakla yakınlaştır ve döndür. İnşa ederken iki noktaya dokun ya da basılı tutup sürükle, sonra ✓ ile onayla. Bilgisayarda sürükleyerek çiz, Enter ile onayla, sağ tıkla döndür.</p>
-  <p class="note small">Vali 0.12 · ${VL.dateText(G)}</p>`;
+  <p class="note small">Vali 0.13 · ${VL.dateText(G)}</p>`;
 }
 function bindGame() {
   $('#gSave').onclick = () => { if (save()) toast('Kaydedildi.'); };

@@ -126,3 +126,10 @@ Kod © Mehmet. Three.js © three.js yazarları, MIT lisansı (`vendor/three/LICE
 - **Arazi**: kıvrılan kıyılar, dalgalı ve köpüklü su, çimen ve kaya dokusu, haritanın dışında sise karışan çevre. Kiremit, cam ve kaldırım dokuları; yeni ağaçlar ve araçlar.
 - **Menü**: araçlar altta tek sıra, binalar resimli kart (`tools/thumbs.js` üretir), ana menüde yaşayan şehir, yeni şehirde gerçek arazi haritaları ve "Başka arazi göster".
 - Yavaş telefonlarda çözünürlük kendiliğinden düşer. Yazı tipi: Barlow (SIL OFL).
+
+## Sürüm 0.13: yeni binalar, yayalar ve gerçek trafik
+- **Binalar** (`src/models.js`): evler, apartmanlar, gökdelenler, dükkânlar, kamu binaları ve fabrikalar yeniden modellendi; seviye başına 1-3 çeşit, çağa göre eski/yeni.
+- **Yayalar**: kaldırımda yürür, meydanlarda durur; kalabalık çevrede oturan ve çalışan sayısına bağlı, gece azalır. Kıyafet çağa göre.
+- **Trafik**: yoldaki araç sayısı trafik katmanındaki yoğunluktan gelir. Araçlar önündekini bekler, kalabalık kavşakta sırayla geçer. At arabası → ilk otomobiller → bugünkü araçlar.
+- **Yol yükselince** şerit, hız, kaldırım, yaya geçidi ve araç sayısı kendiliğinden değişir.
+- Ekranda görünmeyen binalar çizilmez, uzaktakiler sade modelle çizilir.

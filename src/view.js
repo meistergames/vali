@@ -101,6 +101,40 @@ export function createView(canvas, G0) {
     put(p, cx + lx * c + lz * s, ly, cz - lx * s + lz * c, sx, sy, sz, rot, color);
   }
 
+  /* Birleşik modeller: her model bir çizim çağrısı, iki renk (duvar, çatı/vurgu). Dolunca kendiliğinden büyür. */
+  const MP = {};
+  function modelPool(name, kind, cap) {
+    const old = MP[name], src = old ? old.geometry : buildModel(kind === 'mover' ? MOVERS[name] : BUILDINGS[name.replace('~', '')], name.endsWith('~')), g = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal', 'color', 'aM']) g.setAttribute(k, src.attributes[k]);
+    const t2 = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); t2.setUsage(THREE.DynamicDrawUsage); g.setAttribute('tint2', t2);
+    const m = new THREE.InstancedMesh(g, old ? old.material : dress(lam({ vertexColors: true, flatShading: false }), LK, kind), cap);
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false; m.receiveShadow = true; m.castShadow = true; m.count = 0; m.userData.kind = kind;
+    if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); m.instanceColor.array.set(old.instanceColor.array); t2.array.set(old.geometry.attributes.tint2.array); m.count = old.count; world.remove(old); old.dispose(); }
+    world.add(m); MP[name] = m; return m;
+  }
+  function mdl(name, kind, x, y, z, rot, sx, sy, sz, c1, c2) {
+    let p = MP[name] || modelPool(name, kind, kind === 'mover' ? 96 : 64); if (p.count >= p.instanceMatrix.count) p = modelPool(name, kind, p.count * 2);
+    const k = p.count++; Q.setFromAxisAngle(UP, rot); T.set(x, y, z); S.set(sx, sy, sz); M.compose(T, Q, S); p.setMatrixAt(k, M); p.setColorAt(k, COL.set(c1)); COL.set(c2).toArray(p.geometry.attributes.tint2.array, k * 3);
+  }
+  /* Binalar listede durur; sahneye yalnız görüş alanındakiler girer, uzaktakiler sade modelle ('~'). Kamera oynadıkça yenilenir. */
+  let BL = [], packPos = new THREE.Vector3(1e9, 0, 0), packDir = new THREE.Vector3(), packD = 0;
+  const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), SP = new THREE.Sphere(), CD = new THREE.Vector3();
+  const bmodel = (name, x, z, rot, sy, c1, c2) => BL.push([name, x, z, rot, sy, c1, c2]);
+  function packBuildings() {
+    camera.updateMatrixWorld(); FR.setFromProjectionMatrix(PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); packPos.copy(camera.position); camera.getWorldDirection(packDir); packD = cam.dist;
+    mReset('model'); const near2 = small ? 26 * 26 : 36 * 36;
+    for (const b of BL) {
+      SP.center.set(b[1], 1.2, b[2]); SP.radius = 5; if (!FR.intersectsSphere(SP)) continue;
+      const dx = b[1] - packPos.x, dz = b[2] - packPos.z, far = dx * dx + dz * dz + packPos.y * packPos.y > near2;
+      mdl(far ? b[0] + '~' : b[0], 'model', b[1], 0, b[2], b[3], 1, b[4], 1, b[5], b[6]);
+    }
+    mFlush('model');
+  }
+  function repack() { camera.getWorldDirection(CD); if (camera.position.distanceToSquared(packPos) > 4 || CD.dot(packDir) < 0.9985 || Math.abs(cam.dist - packD) > 2) packBuildings(); }
+  const mReset = (kind) => { for (const k in MP) if (MP[k].userData.kind === kind) MP[k].count = 0; };
+  const mFlush = (kind) => { for (const k in MP) { const p = MP[k]; if (p.userData.kind !== kind) continue; p.visible = p.count > 0; p.instanceMatrix.needsUpdate = p.instanceColor.needsUpdate = p.geometry.attributes.tint2.needsUpdate = true; } };
+
   /* ---------- arazi ---------- */
   let terrain = null, water = null;
   /* Dağlar basamak değil yamaç: köşeler çevredeki kayaların ortalaması (kaya olmayan komşuda yere iner), ortada tepe */
@@ -287,6 +321,7 @@ export function createView(canvas, G0) {
           band(q, quad4, W(x), W(y), L, mw || gr === 3 ? 0.46 : gr === 2 ? 0.34 : 0.29, onWater || over ? DECK + 0.002 : 0.014, cc);
           if (gr === 2) band(q, quad4, W(x), W(y), L, 0.015, 0.018, new THREE.Color('#e8e4da'));
           if (gr === 3) { band(q, quad4, W(x), W(y), L, 0.06, 0.02, new THREE.Color('#6f9a4e')); band(q, quad4, W(x), W(y), L, 0.012, 0.019, new THREE.Color('#e8e4da'), [-0.3, 0.3]); }
+          if (gr >= 2 && !onWater && !over && L.filter(Boolean).length >= 3) { const zb = new THREE.Color('#ece8de'), hw = gr === 3 ? 0.42 : 0.3; for (let k = 0; k < 4; k++) if (L[k]) for (let u = -hw + 0.03; u < hw; u += 0.12) { const [dx, dy] = DIRS[k], a = W(x) + dx * 0.43 + (dx ? 0 : u), b = W(y) + dy * 0.43 + (dx ? u : 0), ex = dx ? 0.05 : 0.03, ez = dx ? 0.03 : 0.05; q(a - ex, b - ez, a + ex, b + ez, 0.021, zb); } }
           if (mw) { band(q, quad4, W(x), W(y), L, 0.02, 0.02, new THREE.Color('#f2d27a')); band(q, quad4, W(x), W(y), L, 0.012, 0.019, new THREE.Color('#e8e4da'), [-0.33, 0.33]); }
           if (onWater) bridgeTile(x, y, L, 'stone');
           else if (over) overpass(x, y, L);
@@ -469,37 +504,36 @@ export function createView(canvas, G0) {
     const g = new THREE.Group(), add = (gg, color, x, y, z, sx, sy, sz) => {
       const m = new THREE.Mesh(gg, lam({ color })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = m.receiveShadow = true; g.add(m); return m;
     };
-    add(geo.box, PAL.stone, 0, 0, 0, 1.9, 0.12, 1.9);
-    add(geo.box, PAL.govWall, 0, 0.12, -0.15, 1.5, 0.7, 1.0);
-    add(geo.roof, PAL.govRoof, 0, 0.82, -0.15, 1.6, 0.34, 1.1);
-    add(geo.box, PAL.stone, 0, 0.12, 0.47, 0.9, 0.06, 0.3);
-    for (const cx of [-0.36, -0.12, 0.12, 0.36]) add(geo.cyl, '#f4eee2', cx, 0.18, 0.55, 0.08, 0.56, 0.08);
-    add(geo.box, PAL.govWall, 0, 0.74, 0.52, 0.94, 0.08, 0.2);
-    add(geo.roof, PAL.govRoof, 0, 0.82, 0.52, 0.94, 0.2, 0.2);
-    add(geo.box, PAL.govWall, 0, 0.82, -0.2, 0.36, 0.75, 0.36);
-    add(geo.cyl, '#2d3a40', 0, 1.25, -0.01, 0.2, 0.02, 0.2).rotation.x = Math.PI / 2;
-    add(geo.pyr, PAL.govRoof, 0, 1.57, -0.2, 0.44, 0.38, 0.44);
     add(geo.cyl, '#5b5b5b', 0.62, 0.12, 0.62, 0.03, 1.25, 0.03);
     const flag = add(geo.box, PAL.crimson, 0.77, 1.17, 0.62, 0.3, 0.18, 0.012);
     flag.userData.flag = true;
     const tiles = V.govTiles(G), x = G.gov.x + 0.5, y = G.gov.y + 0.5;
-    // Önü yola baksın
-    let rot = 0; const R = (a, b) => G.r[b * N + a];
-    if (G.gov.y + 2 < N && (R(G.gov.x, G.gov.y + 2) || R(G.gov.x + 1, G.gov.y + 2))) rot = 0;
-    else if (G.gov.x + 2 < N && (R(G.gov.x + 2, G.gov.y) || R(G.gov.x + 2, G.gov.y + 1))) rot = Math.PI / 2;
-    else if (G.gov.y > 0 && (R(G.gov.x, G.gov.y - 1) || R(G.gov.x + 1, G.gov.y - 1))) rot = Math.PI;
-    else if (G.gov.x > 0 && (R(G.gov.x - 1, G.gov.y) || R(G.gov.x - 1, G.gov.y + 1))) rot = -Math.PI / 2;
+    const rot = govRot();
     g.rotation.y = rot;
     g.position.set(x - N / 2 + 0.5, 0, y - N / 2 + 0.5);
     govGroup = g; world.add(g);
     void tiles;
   }
+  function govRot() {      // önü yola baksın
+    let rot = 0; const R = (a, b) => G.r[b * N + a];
+    if (G.gov.y + 2 < N && (R(G.gov.x, G.gov.y + 2) || R(G.gov.x + 1, G.gov.y + 2))) rot = 0;
+    else if (G.gov.x + 2 < N && (R(G.gov.x + 2, G.gov.y) || R(G.gov.x + 2, G.gov.y + 1))) rot = Math.PI / 2;
+    else if (G.gov.y > 0 && (R(G.gov.x, G.gov.y - 1) || R(G.gov.x + 1, G.gov.y - 1))) rot = Math.PI;
+    else if (G.gov.x > 0 && (R(G.gov.x - 1, G.gov.y) || R(G.gov.x - 1, G.gov.y + 1))) rot = -Math.PI / 2;
+    return rot;
+  }
 
+  const WALL_OLD = ['#efe3c8', '#e6cfa8', '#dcb99a', '#f3ecdc', '#d9c2b8', '#c9d0c0', '#e9d7a8', '#cfc3b2'], WALL_NEW = ['#f1ece2', '#e4d6c2', '#dbe2e3', '#eadcc8', '#d9cbbb', '#c98f72', '#eee6d2', '#cfd5cc'];
+  const WALL_COM = ['#e3d2ac', '#d9bfa0', '#ead9ba', '#c9b49a', '#cf9f80', '#d8d3c4'], ROOF_OLD = ['#b0583a', '#a04a32', '#c06a42', '#8a4a38', '#94553c'], ROOF_CITY = ['#5f5852', '#7a4a3a', '#55606a', '#6b4438'], ACC_NEW = ['#b5654a', '#5b7f8c', '#8a8f5a', '#e8e4da', '#7a6a5a', '#c9a86a'];
+  const SVC_MODEL = { [V.S_POLICE]: ['police', '#e3dccb', '#3d5478'], [V.S_FIRE]: ['fire', '#c9694f', '#5a4038'], [V.S_SCHOOL]: ['school', '#f0e2bd', '#b0583a'], [V.S_CLINIC]: ['clinic', '#f6f3ec', '#4f8680'], [V.S_LYCEUM]: ['lyceum', '#e8d3ae', '#8a4a38'], [V.S_HOSPITAL]: ['hospital', '#f4f4ef', '#4f8680'], [V.S_TIYATRO]: ['tiyatro', '#eedfc0', '#8a4a38'], [V.S_SINEMA]: ['sinema', '#dccbb4', '#b8332a'],
+    [V.S_DEPO]: ['depo', '#cdb393', '#8a4a38'], [V.S_ATOLYE]: ['atolye', '#dcb090', '#94553c'], [V.S_MARANGOZ]: ['marangoz', '#c79a68', '#7a4f36'], [V.S_DOKUM]: ['dokum', '#a8806a', '#55504c'] };
+  const BIG_MODEL = { [V.S_FACTORY]: ['factory', '#b56a4c', '#5f6468'], [V.S_POWER]: ['power', '#a85a42', '#4f4a47'], [V.S_TECH]: ['tech', '#dfe6e8', '#5b7f8c'], [V.S_SANAYI]: ['sanayi', '#d3cbbb', '#7a5a4a'], [V.S_LOJ]: ['lojistik', '#dfe2e2', '#2f6f9f'], [V.S_AVM]: ['avm', '#e9e4da', '#c0392b'], [V.S_HAN]: ['han', '#dcc7a0', '#9a5238'], [V.S_BARRACKS]: ['barracks', '#e6d3a8', '#94503a'] };
   const BK = ['box', 'roof', 'cyl', 'cone', 'pyr', 'blob'];
   function buildBuildings() { drawBuildings(); if (grow(BK)) drawBuildings(); }
   function drawBuildings() {
     const yrNow = V.yearOf(G);
     for (const k of BK) { P[k].count = 0; P[k].over = 0; }
+    BL = []; if (G.gov) bmodel('gov', G.gov.x + 1 - N / 2, G.gov.y + 1 - N / 2, govRot(), 1, PAL.govWall, '#8a4a38');
     for (let i = 0; i < N * N; i++) {
       const z = G.z[i], lv = G.lv[i], sv = G.sv[i];
       if (sv === V.S_FOUNTAIN) {
@@ -536,125 +570,24 @@ export function createView(canvas, G0) {
       }
       // Yenilenme: 1935'ten sonra eski evler ve dükkânlar yıllar içinde (her kare kendi zamanında) çağdaş yapıya döner
       const modern = yrNow >= 1935 + V.hash2(x, y, 91) * 60;
-      const bands = (n, y0, step, bh, w, d, lz, c) => { for (let k = 0; k < n; k++) part(P.box, cx, cz, rot, 0, y0 + k * step, lz, w, bh, d, c); };      // dört cepheyi saran pencere şeridi
-      if (z === V.Z_RES && modern && lv <= 3) {
-        const wc = pick(['#efeae0', '#e4d8c6', '#d9e0e2', '#e8dccb', '#d8cdbd'], r), acc = pick(['#b5654a', '#5b7f8c', '#8a8f5a', '#6b5a4c'], r2);
-        if (lv === 1) {
-          part(P.box, cx, cz, rot, -0.08, 0, 0.06, 0.5, 0.3, 0.44, wc); part(P.roof, cx, cz, rot, -0.08, 0.3, 0.06, 0.58, 0.14, 0.52, pick(['#8e4b38', '#5f6468', '#7a5a4a'], r2));
-          part(P.box, cx, cz, rot, 0.28, 0, 0.1, 0.22, 0.2, 0.34, '#d5cfc4'); part(P.box, cx, cz, rot, 0.28, 0.02, 0.275, 0.16, 0.14, 0.012, '#8d959c');
-          part(P.box, cx, cz, rot, -0.18, 0.11, 0.285, 0.16, 0.11, 0.012, '#5d7d95'); part(P.box, cx, cz, rot, 0.03, 0, 0.285, 0.08, 0.2, 0.012, acc);
-          part(P.cone, cx, cz, rot, -0.38, 0, -0.32, 0.18, 0.34, 0.18, PAL.leaf[1]);
-        } else if (lv === 2) {
-          part(P.box, cx, cz, rot, 0, 0, 0.02, 0.7, 0.6, 0.56, wc); part(P.box, cx, cz, rot, 0, 0.6, 0.02, 0.76, 0.05, 0.62, '#6d6a66');
-          part(P.box, cx, cz, rot, 0.16, 0.65, -0.06, 0.32, 0.18, 0.36, acc);
-          bands(2, 0.14, 0.28, 0.12, 0.712, 0.42, 0.02, '#5d7d95'); for (const xx of [-0.18, 0.16]) for (const yy of [0.13, 0.4]) part(P.box, cx, cz, rot, xx, yy, 0.302, 0.2, 0.13, 0.012, '#4d6a80');
-          part(P.box, cx, cz, rot, -0.18, 0.3, 0.36, 0.28, 0.03, 0.12, '#f2efe8');
-        } else {
-          part(P.box, cx, cz, rot, 0, 0, 0.02, 0.86, 0.98, 0.72, wc); part(P.box, cx, cz, rot, 0, 0.98, 0.02, 0.9, 0.05, 0.76, '#6d6a66'); part(P.box, cx, cz, rot, 0.2, 1.03, -0.1, 0.2, 0.1, 0.2, '#a9a49b');
-          bands(3, 0.12, 0.31, 0.14, 0.872, 0.52, 0.02, '#5d7d95');
-          for (let k = 0; k < 3; k++) { for (const xx of [-0.27, 0.02, 0.29]) part(P.box, cx, cz, rot, xx, 0.12 + k * 0.31, 0.384, 0.17, 0.15, 0.012, '#4d6a80'); if (k) part(P.box, cx, cz, rot, 0.29, 0.06 + k * 0.31, 0.44, 0.24, 0.07, 0.11, acc); }
-        }
-        continue;
-      }
-      if (z === V.Z_RES) {
-        if (lv === 1) {
-          const wc = pick(PAL.wall, r), rc = pick(PAL.roof, r2);
-          part(P.box, cx, cz, rot, 0, 0, 0.1, 0.46, 0.32, 0.38, wc);
-          part(P.roof, cx, cz, rot, 0, 0.32, 0.1, 0.54, 0.22 + r * 0.06, 0.46, rc);
-          part(P.box, cx, cz, rot, -0.1, 0, 0.295, 0.09, 0.18, 0.012, '#4b3a2c');
-          part(P.box, cx, cz, rot, 0.12, 0.16, 0.295, 0.09, 0.09, 0.012, r2 > 0.5 ? '#f2d27a' : '#4d6a80');
-          if (r > 0.55) { part(P.box, cx, cz, rot, 0.26, 0, -0.22, 0.2, 0.18, 0.18, pick(PAL.wall, r2)); part(P.roof, cx, cz, rot, 0.26, 0.18, -0.22, 0.24, 0.1, 0.22, rc); }
-        } else if (lv === 2) {
-          const wc = pick(PAL.wall, r), rc = pick(PAL.roof, r2);
-          part(P.box, cx, cz, rot, 0, 0, 0.06, 0.64, 0.56, 0.52, wc);
-          part(P.box, cx, cz, rot, 0, 0.27, 0.06, 0.66, 0.035, 0.54, '#8a6a4a');
-          part(P.roof, cx, cz, rot, 0, 0.56, 0.06, 0.72, 0.28 + r * 0.07, 0.6, rc);
-          part(P.box, cx, cz, rot, 0, 0, 0.325, 0.11, 0.24, 0.012, '#4b3a2c');
-          for (const wx of [-0.2, 0.2]) for (const wy of [0.14, 0.4]) part(P.box, cx, cz, rot, wx, wy, 0.325, 0.09, 0.11, 0.012, (wx + wy + r) % 1 > 0.55 ? '#f2d27a' : '#4d6a80');
-          part(P.box, cx, cz, rot, 0.18, 0.62, -0.06, 0.08, 0.26, 0.08, '#7a5a48');
-        } else if (lv === 3) {
-          const wc = pick(PAL.wall3, r), rc = pick(PAL.roof3, r2);
-          part(P.box, cx, cz, rot, 0, 0, 0.03, 0.86, 0.86, 0.72, wc);
-          part(P.roof, cx, cz, rot, 0, 0.86, 0.03, 0.9, 0.24, 0.76, rc);
-          part(P.box, cx, cz, rot, 0, 0, 0.39, 0.88, 0.07, 0.02, '#a08f75'); part(P.box, cx, cz, rot, 0, 0.43, 0.03, 0.875, 0.03, 0.735, '#a08f75');
-          for (const xx of [-0.28, 0, 0.28]) { part(P.box, cx, cz, rot, xx, 0.54, 0.395, 0.12, 0.18, 0.012, (r * 9 + xx * 4) % 1 > 0.6 ? '#f2d27a' : '#4d6a80'); if (xx) part(P.box, cx, cz, rot, xx, 0.16, 0.395, 0.12, 0.17, 0.012, '#4d6a80'); }
-          part(P.box, cx, cz, rot, 0, 0, 0.395, 0.13, 0.27, 0.014, '#4b3a2c');
-          part(P.box, cx, cz, rot, -0.24, 0.92, -0.1, 0.08, 0.24, 0.08, '#6e5d50');
-        } else if (lv === 6) {      // gökdelen
-          const wc = pick(['#9fb4c4', '#a9bccb', '#8fa6b8', '#b7c6d1'], r);
-          part(P.box, cx, cz, rot, 0, 0, 0, 0.84, 4.2, 0.84, wc); part(P.box, cx, cz, rot, 0, 4.2, 0, 0.6, 0.2, 0.6, '#5f6f78');
-          bands(12, 0.24, 0.33, 0.2, 0.856, 0.856, 0, r2 > 0.5 ? '#44606f' : '#3f5566'); part(P.box, cx, cz, rot, 0, 4.4, 0, 0.04, 0.5, 0.04, '#c9ccd0');
-          for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) part(P.box, cx, cz, rot, a * 0.4, 0, b * 0.4, 0.09, 4.2, 0.09, '#e3e8ea');
-        } else if (lv === 5) {      // blok apartman
-          const wc = pick(['#cfcac0', '#bfb9ae', '#d8d2c4', '#b5b0a8'], r);
-          part(P.box, cx, cz, rot, 0, 0, 0.02, 0.9, 2.6, 0.82, wc); part(P.box, cx, cz, rot, 0, 2.6, 0.02, 0.94, 0.05, 0.86, '#55504a');
-          bands(7, 0.32, 0.33, 0.14, 0.912, 0.66, 0.02, '#4d6a80'); bands(7, 0.32, 0.33, 0.14, 0.76, 0.832, 0.02, '#4d6a80');
-          for (let k = 1; k < 7; k++) part(P.box, cx, cz, rot, r2 > 0.5 ? 0.24 : -0.24, 0.26 + k * 0.33, 0.47, 0.3, 0.08, 0.1, pick(['#b5654a', '#d8d2c4', '#6f8a6a', '#8c98a0'], r2 * 3 % 1));
-          part(P.box, cx, cz, rot, 0, 0, 0.43, 0.24, 0.24, 0.012, '#3b3a38');
-        } else {      // apartman
-          const wc = pick(['#d9c7a8', '#c9b7a0', '#b9a48c', '#cfbfae'], r);
-          part(P.box, cx, cz, rot, 0, 0, 0.02, 0.88, 1.5, 0.78, wc);
-          part(P.box, cx, cz, rot, 0, 1.5, 0.02, 0.93, 0.06, 0.83, '#5a534d');
-          for (const yy of [0.36, 0.74, 1.12]) { part(P.box, cx, cz, rot, 0, yy, 0.02, 0.9, 0.035, 0.8, '#8d7c68'); for (const zz of [-0.18, 0.2]) part(P.box, cx, cz, rot, 0, yy + 0.14, zz, 0.888, 0.17, 0.12, '#4d6a80'); }
-          for (const yy of [0.5, 0.88, 1.26]) for (const xx of [-0.27, 0, 0.27]) part(P.box, cx, cz, rot, xx, yy, 0.415, 0.13, 0.17, 0.012, '#4d6a80');
-          part(P.box, cx, cz, rot, 0, 0, 0.415, 0.2, 0.26, 0.012, '#4b3a2c');
-        }
-        continue;
-      }
-      if (z === V.Z_COM) {
-        const wc = pick(PAL.comWall, r), rc = pick(PAL.comRoof, r2), ac = pick(PAL.awning, r * 7);
-        if (lv >= 4 || modern) {
-          if (lv === 6) {          // ofis kulesi: cam gövde, kademeli tepe
-            const gc = pick(['#6f93a8', '#7d9aa5', '#5f8598', '#86a3b5'], r);
-            part(P.box, cx, cz, rot, 0, 0, 0, 0.94, 0.5, 0.94, '#cfd3d4'); part(P.box, cx, cz, rot, 0, 0.5, 0, 0.84, 2.7, 0.84, gc); part(P.box, cx, cz, rot, 0, 3.2, 0, 0.64, 1.0, 0.64, gc); part(P.box, cx, cz, rot, 0, 4.2, 0, 0.36, 0.25, 0.36, '#8d959c');
-            bands(9, 0.72, 0.29, 0.05, 0.856, 0.856, 0, '#dfe7ea'); bands(3, 3.42, 0.29, 0.05, 0.656, 0.656, 0, '#dfe7ea'); bands(1, 0.08, 1, 0.26, 0.952, 0.952, 0, '#3f5566');
-          } else if (lv === 5) {   // mağazalar: geniş vitrin, tabela, cam şeritler
-            part(P.box, cx, cz, rot, 0, 0, 0, 0.94, 2.4, 0.88, pick(['#d9d4c8', '#c9ced0', '#d8c8b4'], r)); part(P.box, cx, cz, rot, 0, 2.4, 0, 0.98, 0.06, 0.92, '#5f6468'); part(P.box, cx, cz, rot, 0.2, 2.46, -0.1, 0.3, 0.16, 0.3, '#a9a49b');
-            bands(6, 0.62, 0.3, 0.16, 0.952, 0.892, 0, '#4d6a80'); bands(1, 0.06, 1, 0.3, 0.952, 0.892, 0, '#8fd0e0'); part(P.box, cx, cz, rot, 0, 0.4, 0.46, 0.9, 0.13, 0.05, ac);
-          } else if (lv === 4) {   // iş hanı: taş cephe, dik pencereler
-            part(P.box, cx, cz, rot, 0, 0, 0, 0.9, 1.62, 0.84, wc); part(P.box, cx, cz, rot, 0, 1.62, 0, 0.98, 0.07, 0.92, '#7d6f5e'); part(P.box, cx, cz, rot, 0, 1.69, 0, 0.8, 0.12, 0.74, modern ? '#5f6468' : rc);
-            for (const yy of [0.56, 0.92, 1.28]) { part(P.box, cx, cz, rot, 0, yy - 0.08, 0, 0.92, 0.03, 0.86, '#a08f75'); for (const xx of [-0.3, -0.1, 0.1, 0.3]) part(P.box, cx, cz, rot, xx, yy, 0.425, 0.1, 0.2, 0.012, '#4d6a80'); for (const zz of [-0.2, 0.2]) part(P.box, cx, cz, rot, 0, yy, zz, 0.908, 0.2, 0.13, '#4d6a80'); }
-            part(P.box, cx, cz, rot, 0, 0.05, 0.425, 0.8, 0.26, 0.014, '#6fa9b8'); part(P.box, cx, cz, rot, 0, 0.36, 0.5, 0.86, 0.03, 0.18, ac);
-          } else {                 // çağdaş dükkân ve çarşı: düz çatı, cam vitrin, ışıklı tabela
-            const [w, hh, dd] = lv === 1 ? [0.66, 0.36, 0.54] : lv === 2 ? [0.84, 0.62, 0.7] : [0.9, 0.98, 0.8], bc = pick(['#e2ddd2', '#cfd6d8', '#dccbb4'], r);
-            part(P.box, cx, cz, rot, 0, 0, 0, w, hh, dd, bc); part(P.box, cx, cz, rot, 0, hh, 0, w + 0.05, 0.05, dd + 0.05, '#5f6468');
-            part(P.box, cx, cz, rot, 0, 0.03, dd / 2 + 0.006, w * 0.88, 0.2, 0.012, '#8fd0e0'); part(P.box, cx, cz, rot, 0, 0.25, dd / 2 + 0.03, w * 0.92, 0.09, 0.06, ac);
-            if (lv > 1) bands(lv - 1, 0.42, 0.29, 0.13, w + 0.012, dd * 0.8, 0, '#4d6a80');
-          }
-          continue;
-        }
-        const d = lv === 1 ? [0.6, 0.42, 0.52] : lv === 2 ? [0.8, 0.66, 0.68] : [0.88, 1.1, 0.8];
-        if (lv >= 2) for (const xx of [-0.24, 0, 0.24]) part(P.box, cx, cz, rot, xx, lv === 2 ? 0.38 : 0.76, d[2] / 2 + 0.026, 0.12, 0.17, 0.012, '#4d6a80');
-        part(P.box, cx, cz, rot, 0, 0, 0.02, d[0], d[1], d[2], wc);
-        part(P.roof, cx, cz, rot, 0, d[1], 0.02, d[0] + 0.06, lv === 3 ? 0.2 : 0.24, d[2] + 0.06, rc);
-        part(P.box, cx, cz, rot, 0, 0.26, d[2] / 2 + 0.1, d[0] * 0.9, 0.035, 0.2, ac);
-        part(P.box, cx, cz, rot, 0, 0, d[2] / 2 + 0.03, d[0] * 0.5, 0.22, 0.02, '#4b3a2c');
-        if (lv === 3) part(P.box, cx, cz, rot, 0, 0.62, d[2] / 2 + 0.1, d[0] * 0.9, 0.035, 0.16, ac);
-      }
+      const res = z === V.Z_RES, set = (res ? modern ? RES_NEW : RES_OLD : modern ? COM_NEW : COM_OLD)[lv], name = set[Math.floor(r * 97) % set.length], late = modern || lv >= 5;
+      const c1 = pick(lv === 6 ? ['#dfe4e4', '#c9d3d8', '#e6dfd2', '#b9c6cf'] : res ? late ? WALL_NEW : WALL_OLD : late ? ['#e2ddd2', '#cfd6d8', '#dccbb4', '#d3c3b4'] : WALL_COM, r2);
+      const c2 = pick(res ? name[0] === 'm' || lv >= 5 || name === 'r4b' ? ACC_NEW : lv >= 3 ? ROOF_CITY : ROOF_OLD : PAL.awning, (r * 7 + r2) % 1), k = lv >= 5 ? 1 : 0.95 + r2 * 0.1;
+      bmodel(name, cx, cz, rot, k, c1, c2);
     }
     for (const m of G.multi || []) drawMulti(m);
     findStacks();
     for (const k of ['box', 'roof', 'cyl', 'cone', 'pyr', 'blob']) flush(P[k]);
+    packBuildings();
   }
 
   /* Hizmet ve üretim binaları (1×1) */
   function drawService(i, sv) {
     const x = i % N, y = (i / N) | 0, cx = W(x), cz = W(y), rot = facing(i), r = V.hash2(x, y, 77);
+    if (SVC_MODEL[sv]) { const [k, a, b] = SVC_MODEL[sv]; bmodel(k, cx, cz, rot, 1, a, b); return; }
     const B_ = (lx, ly, lz, sx, sy, sz, c) => part(P.box, cx, cz, rot, lx, ly, lz, sx, sy, sz, c);
     const R_ = (lx, ly, lz, sx, sy, sz, c) => part(P.roof, cx, cz, rot, lx, ly, lz, sx, sy, sz, c);
-    if (sv === V.S_POLICE) {
-      B_(0, 0, 0.05, 0.72, 0.5, 0.6, '#d8d1c2'); B_(0, 0.5, 0.05, 0.78, 0.06, 0.66, '#3d4f6b');
-      B_(-0.26, 0, -0.2, 0.22, 0.82, 0.22, '#cfc7b6'); part(P.pyr, cx, cz, rot, -0.26, 0.82, -0.2, 0.3, 0.22, 0.3, '#3d4f6b');
-      B_(0, 0, 0.36, 0.16, 0.26, 0.02, '#2c3440'); B_(0.22, 0.3, 0.36, 0.1, 0.1, 0.02, '#e8c66a');
-    } else if (sv === V.S_SCHOOL) {
-      B_(0, 0, 0.04, 0.84, 0.46, 0.56, '#efe2c4'); R_(0, 0.46, 0.04, 0.9, 0.26, 0.62, '#a9553a');
-      B_(0, 0.62, 0.04, 0.14, 0.2, 0.14, '#efe2c4'); part(P.pyr, cx, cz, rot, 0, 0.82, 0.04, 0.2, 0.16, 0.2, '#7f4b3a');
-      for (const a of [-0.28, -0.1, 0.1, 0.28]) B_(a, 0.2, 0.33, 0.1, 0.14, 0.02, '#5d7d95');
-    } else if (sv === V.S_CLINIC) {
-      B_(0, 0, 0.02, 0.82, 0.56, 0.62, '#f4f1ea'); R_(0, 0.56, 0.02, 0.88, 0.24, 0.68, '#4f7f7a');
-      part(P.cyl, cx, cz, rot, -0.18, 0, 0.38, 0.06, 0.4, 0.06, '#f8f6f0'); part(P.cyl, cx, cz, rot, 0.18, 0, 0.38, 0.06, 0.4, 0.06, '#f8f6f0');
-      B_(0, 0.4, 0.4, 0.5, 0.05, 0.16, '#4f7f7a');
-    } else if (sv === V.S_LUMBER) {
+    if (sv === V.S_LUMBER) {
       B_(-0.2, 0, -0.15, 0.4, 0.3, 0.34, '#8b6a45'); R_(-0.2, 0.3, -0.15, 0.44, 0.16, 0.38, '#5b4636');
       for (const [a, b] of [[0, 0], [0.09, 0], [0.045, 0.08]]) B_(0.22 + a - 0.04, b, 0.18, 0.08, 0.08, 0.5, '#a07a4c');
     } else if (sv === V.S_QUARRY) {
@@ -674,24 +607,6 @@ export function createView(canvas, G0) {
       B_(-0.1, 0.12, -0.05, 0.4, 0.22, 0.26, '#6b3d2a'); R_(-0.1, 0.34, -0.05, 0.44, 0.1, 0.3, '#2f2a26');
       for (const a of [-0.25, 0.05]) part(P.cyl, cx, cz, rot, a, 0, -0.05, 0.16, 0.16, 0.03, '#3a3532');
       B_(-0.48, 0.1, -0.05, 0.22, 0.16, 0.1, '#8a5a3a'); B_(-0.6, 0.2, -0.05, 0.08, 0.14, 0.07, '#8a5a3a');
-    } else if (sv === V.S_DEPO) {
-      B_(0, 0, 0, 0.86, 0.46, 0.7, '#a8907a'); R_(0, 0.46, 0, 0.9, 0.24, 0.74, '#7a4a36');
-      B_(0, 0, 0.355, 0.36, 0.34, 0.01, '#5b4636'); for (const a of [-0.3, 0.3]) B_(a, 0, 0.42, 0.16, 0.14, 0.14, '#c9a27a');
-    } else if (sv === V.S_MARANGOZ) {
-      B_(-0.1, 0, -0.05, 0.7, 0.4, 0.6, '#b98a5e'); R_(-0.1, 0.4, -0.05, 0.74, 0.22, 0.64, '#6b4a32');
-      for (const [a, b] of [[0.32, 0.25], [0.32, 0.1], [0.32, -0.05]]) B_(a, 0.0, b, 0.26, 0.07, 0.1, '#c9a27a');
-      B_(-0.1, 0.12, 0.26, 0.2, 0.26, 0.01, '#3a3532');
-    } else if (sv === V.S_DOKUM) {
-      B_(0, 0, 0, 0.84, 0.48, 0.66, '#8d7f70'); R_(0, 0.48, 0, 0.88, 0.2, 0.7, '#4a4a4a');
-      part(P.cyl, cx, cz, rot, 0.28, 0.4, -0.15, 0.14, 0.9, 0.14, '#7a3b2e'); B_(-0.2, 0.12, 0.335, 0.24, 0.2, 0.01, '#e8742a');
-    } else if (sv === V.S_ATOLYE) {
-      B_(0, 0, 0, 0.86, 0.42, 0.66, '#cfa98a'); R_(0, 0.42, 0, 0.9, 0.26, 0.7, '#8a4a36'); B_(0.28, 0.42, 0.15, 0.1, 0.4, 0.1, '#7a6a5a');
-      for (const a of [-0.25, 0, 0.25]) B_(a, 0.14, 0.335, 0.12, 0.16, 0.01, '#3a3532');
-    } else if (sv === V.S_TIYATRO || sv === V.S_SINEMA) {
-      const cin = sv === V.S_SINEMA;
-      B_(0, 0, 0, 0.88, cin ? 0.62 : 0.7, 0.72, cin ? '#d9cfc0' : '#e8dcc2'); B_(0, cin ? 0.62 : 0.7, 0, 0.92, 0.06, 0.76, cin ? '#5f6f78' : '#8a4a36');
-      for (const a of [-0.3, -0.1, 0.1, 0.3]) if (!cin) B_(a, 0, 0.37, 0.06, 0.62, 0.06, '#f4efe2');
-      B_(0, cin ? 0.42 : 0.56, 0.37, 0.6, 0.14, 0.02, cin ? '#c0392b' : '#7b3f2e'); if (cin) B_(0, 0.1, 0.37, 0.3, 0.28, 0.01, '#2b2f33');
     } else if (sv === V.S_GOZCU) {
       part(P.cyl, cx, cz, rot, 0, 0, 0, 0.5, 1.7, 0.5, '#c8bba0'); part(P.cyl, cx, cz, rot, 0, 1.7, 0, 0.58, 0.12, 0.58, '#b5a78b');
       part(P.cone, cx, cz, rot, 0, 1.82, 0, 0.56, 0.7, 0.56, '#5a6b74'); for (const h2 of [0.5, 1.0, 1.4]) B_(0, h2, 0.25, 0.07, 0.14, 0.02, '#2f2a26');
@@ -702,14 +617,6 @@ export function createView(canvas, G0) {
       put(P.box, cx, 0, cz, 0.8, 0.04, 0.4, rot, '#bdb5a5'); B_(0, 0.38, -0.1, 0.7, 0.03, 0.3, '#2e6fb0');
       for (const a of [-0.3, 0.3]) part(P.cyl, cx, cz, rot, a, 0.04, -0.22, 0.03, 0.34, 0.03, '#3a3a3a');
       B_(0, 0.04, -0.2, 0.5, 0.07, 0.08, '#6b6b6b'); B_(0.36, 0.04, 0.16, 0.03, 0.7, 0.03, '#3a3a3a'); B_(0.36, 0.7, 0.16, 0.14, 0.14, 0.02, '#2e6fb0');
-    } else if (sv === V.S_LYCEUM) {
-      B_(0, 0, 0, 0.9, 0.7, 0.66, '#e3d5b8'); R_(0, 0.7, 0, 0.94, 0.2, 0.7, '#8a4a36');
-      for (const a of [-0.3, -0.1, 0.1, 0.3]) for (const yy of [0.18, 0.44]) B_(a, yy, 0.335, 0.11, 0.14, 0.012, '#4d6a80');
-      B_(0, 0, 0.335, 0.18, 0.26, 0.012, '#4b3a2c');
-    } else if (sv === V.S_HOSPITAL) {
-      B_(0, 0, 0, 0.92, 0.9, 0.7, '#f2efe8'); B_(0, 0.9, 0, 0.95, 0.05, 0.73, '#8d8a84');
-      for (const a of [-0.3, 0, 0.3]) for (const yy of [0.2, 0.5]) B_(a, yy, 0.355, 0.14, 0.16, 0.012, '#5d7d95');
-      B_(0, 0.62, 0.36, 0.22, 0.06, 0.012, '#c0392b'); B_(0, 0.56, 0.36, 0.06, 0.18, 0.012, '#c0392b');
     } else if (sv === V.S_CEMENT) {
       B_(-0.18, 0, 0.1, 0.5, 0.42, 0.5, '#b7b2a8'); R_(-0.18, 0.42, 0.1, 0.54, 0.14, 0.54, '#6f6c66');
       part(P.cyl, cx, cz, rot, 0.25, 0, -0.2, 0.22, 0.75, 0.22, '#c9c5bc'); part(P.cone, cx, cz, rot, 0.25, 0.75, -0.2, 0.24, 0.12, 0.24, '#8d8a84');
@@ -735,10 +642,6 @@ export function createView(canvas, G0) {
       put(P.box, cx - 0.22, 0, cz - 0.22, 0.06, 0.18, 0.06, 0, PAL.trunk); put(P.blob || P.cone, cx - 0.22, 0.12, cz - 0.22, 0.4, 0.45, 0.4, 0, PAL.leaf[3]);
       B_(0.1, 0.025, 0.25, 0.36, 0.07, 0.1, '#8a6845');
       put(P.cyl, cx + 0.3, 0, cz - 0.3, 0.03, 0.5, 0.03, 0, '#3a3a3a'); put(P.box, cx + 0.3, 0.5, cz - 0.3, 0.08, 0.08, 0.08, 0, '#f2d27a');
-    } else if (sv === V.S_FIRE) {
-      B_(0, 0, 0.05, 0.74, 0.5, 0.6, '#9e3b2b'); B_(0, 0.5, 0.05, 0.8, 0.06, 0.66, '#3d3532');
-      B_(-0.24, 0, -0.2, 0.22, 1.0, 0.22, '#8e3527'); part(P.pyr, cx, cz, rot, -0.24, 1.0, -0.2, 0.3, 0.2, 0.3, '#3d3532');
-      B_(0.1, 0, 0.36, 0.34, 0.34, 0.02, '#4a2a20'); B_(-0.24, 0.8, -0.08, 0.1, 0.1, 0.02, '#e8c66a');
     } else if (sv === V.S_MILL) {
       part(P.cyl, cx, cz, rot, 0, 0, 0, 0.42, 0.72, 0.42, '#ece4d2'); part(P.cone, cx, cz, rot, 0, 0.72, 0, 0.5, 0.3, 0.5, '#6b4b3b');
       B_(0, 0.72, 0.26, 0.07, 0.95, 0.03, '#8a6a42'); B_(0, 1.16, 0.26, 0.95, 0.07, 0.03, '#8a6a42');
@@ -760,6 +663,7 @@ export function createView(canvas, G0) {
     // Döndürülmüş bina: bütün model merkez etrafında 90° çevrilir
     const put = m.r ? (p, x, y, z, sx, sy, sz, rot, c) => basePut(p, cx + (z - cz), y, cz - (x - cx), sx, sy, sz, rot + Math.PI / 2, c) : basePut;
     const Bx = (x, y, z, sx, sy, sz, c) => put(P.box, cx + x, y, cz + z, sx, sy, sz, 0, c);
+    if (BIG_MODEL[m.k]) { const [k, a, b] = BIG_MODEL[m.k]; bmodel(k, cx, cz, m.r ? Math.PI / 2 : 0, 1, a, b); return; }
     if (m.k === V.S_SQUARE) {
       Bx(0, 0, 0, 1.94, 0.03, 1.94, '#cdbf9e');
       Bx(0, 0.03, 0, 0.42, 0.22, 0.42, PAL.stone); put(P.cyl, cx, 0.25, cz, 0.16, 0.5, 0.16, 0, '#7d6b48'); put(P.cone, cx, 0.75, cz, 0.12, 0.14, 0.12, 0, '#7d6b48');
@@ -769,32 +673,12 @@ export function createView(canvas, G0) {
       for (const [a, b, w, d] of [[0, -0.42, 0.5, 0.1], [0, 0.42, 0.5, 0.1], [-0.42, 0, 0.1, 0.5], [0.42, 0, 0.1, 0.5]]) Bx(a, 0.03, b, w, 0.08, d, '#8a6845');
       return;
     }
-    if (m.k === V.S_HAN) {
-      Bx(0, 0, 0, 1.92, 0.5, 1.92, '#c9b28e'); Bx(0, 0.02, 0, 1.2, 0.5, 1.2, '#b9a47e'); Bx(0, 0.5, 0, 1.96, 0.05, 1.96, '#8a6a4a');
-      for (const [a, b] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) put(P.blob, cx + a, 0.5, cz + b, 0.34, 0.26, 0.34, 0, '#a8a29a');
-      Bx(0, 0, 0.97, 0.4, 0.4, 0.02, '#3a3532'); put(P.cyl, cx, 0.02, cz, 0.3, 0.12, 0.3, 0, PAL.stone);
-      return;
-    }
     if (m.k === V.S_SAHA) {
       Bx(0, 0, 0, 2.94, 0.03, 1.94, '#6fa04a');
       for (let k = -1.2; k <= 1.2; k += 0.4) Bx(k + 0.1, 0.03, 0, 0.2, 0.005, 1.5, '#7fb058');
       Bx(0, 0.035, 0, 0.03, 0.01, 1.5, '#f4f6f8'); Bx(0, 0.035, 0.75, 2.5, 0.01, 0.03, '#f4f6f8'); Bx(0, 0.035, -0.75, 2.5, 0.01, 0.03, '#f4f6f8');
       for (const a of [-1.25, 1.25]) { Bx(a, 0.035, 0, 0.03, 0.01, 1.5, '#f4f6f8'); Bx(a, 0.03, -0.2, 0.03, 0.2, 0.03, '#f4f6f8'); Bx(a, 0.03, 0.2, 0.03, 0.2, 0.03, '#f4f6f8'); Bx(a, 0.22, 0, 0.03, 0.03, 0.43, '#f4f6f8'); }
       Bx(0, 0.03, -0.92, 2.2, 0.22, 0.14, '#c9c2b4'); Bx(0, 0.25, -0.95, 2.2, 0.04, 0.2, '#c0392b');
-      return;
-    }
-    if (m.k === V.S_SANAYI || m.k === V.S_LOJ) {
-      const loj = m.k === V.S_LOJ;
-      Bx(0, 0, 0, 2.94, 0.03, 1.94, '#9a948a');
-      if (loj) { Bx(-0.4, 0.03, -0.2, 1.9, 0.7, 1.2, '#c9ccd0'); Bx(-0.4, 0.73, -0.2, 1.94, 0.04, 1.24, '#5f6f78'); for (let k = -1.1; k <= 0.4; k += 0.5) Bx(k, 0.03, 0.41, 0.34, 0.4, 0.02, '#2f4b6b');
-        for (const [a, b, c2] of [[1.1, -0.5, '#c0392b'], [1.1, 0.0, '#2e6fb0'], [1.1, 0.5, '#d4ac0d']]) Bx(a, 0.03, b, 0.5, 0.22, 0.2, c2); }
-      else for (const [a, b] of [[-0.9, -0.4], [0, -0.4], [0.9, -0.4], [-0.45, 0.5], [0.45, 0.5]]) { Bx(a, 0.03, b, 0.8, 0.42, 0.7, '#b8b0a2'); put(P.roof, cx + a, 0.45, cz + b, 0.84, 0.14, 0.74, 0, '#6b5a4a'); }
-      return;
-    }
-    if (m.k === V.S_AVM) {
-      Bx(0, 0, 0, 2.94, 0.03, 1.94, '#8d8a84'); Bx(0.2, 0.03, -0.25, 2.3, 0.8, 1.3, '#e6e2da'); Bx(0.2, 0.83, -0.25, 2.34, 0.05, 1.34, '#5f6f78');
-      Bx(0.2, 0.1, 0.41, 2.0, 0.5, 0.02, '#6fc3e6'); Bx(0.2, 0.66, 0.42, 1.0, 0.12, 0.02, '#c0392b');
-      for (let k = -1.2; k <= 1.2; k += 0.3) Bx(k, 0.03, 0.75, 0.16, 0.1, 0.26, ['#c0392b', '#2e6fb0', '#eef0f2', '#2b2f33'][Math.round((k + 1.2) / 0.3) % 4]);
       return;
     }
     if (m.k === V.S_TAPINAK) {
@@ -820,12 +704,6 @@ export function createView(canvas, G0) {
     if (m.k === V.S_RECYCLE) {
       Bx(0, 0, 0, 1.94, 0.03, 1.94, '#8d8a84'); Bx(-0.2, 0.03, 0, 1.3, 0.55, 1.1, '#4f8a5a'); put(P.roof, cx - 0.2, 0.58, cz, 1.36, 0.2, 1.16, 0, '#3b4a40');
       for (const [a, b, c2] of [[0.75, -0.6, '#2e6fb0'], [0.75, -0.2, '#d4ac0d'], [0.75, 0.2, '#27ae60']]) Bx(a, 0.03, b, 0.3, 0.25, 0.3, c2);
-      return;
-    }
-    if (m.k === V.S_TECH) {
-      Bx(0, 0, 0, 2.94, 0.03, 1.94, '#9db07a');
-      for (const [a, b, h2] of [[-0.9, -0.3, 1.4], [0, 0.2, 2.0], [0.9, -0.3, 1.1]]) { Bx(a, 0.03, b, 0.75, h2, 0.75, '#9fb4c4'); Bx(a, 0.03 + h2, b, 0.78, 0.04, 0.78, '#5f6f78'); }
-      for (const a of [-1.2, 1.2]) put(P.cone, cx + a, 0.03, cz + 0.75, 0.3, 0.5, 0.3, 0, PAL.leaf[2]);
       return;
     }
     if (m.k === V.S_SOLAR) {
@@ -854,21 +732,6 @@ export function createView(canvas, G0) {
         Bx(a, 0.08, b, 0.2, 0.11, 0.1, c2); Bx(a + 0.11, 0.13, b, 0.07, 0.08, 0.07, c2);
       }
       put(P.cone, cx + 0.05, 0.02, cz + 0.75, 0.24, 0.2, 0.24, 0, PAL.hay); Bx(1.0, 0.02, -0.85, 0.5, 0.07, 0.1, '#7a5a3a');
-      return;
-    }
-    if (m.k === V.S_POWER) {
-      Bx(0, 0, 0, 1.94, 0.04, 1.94, '#9a8f7c');
-      Bx(-0.2, 0.04, 0.1, 1.3, 0.75, 1.1, '#8e4a36'); put(P.roof, cx - 0.2, 0.79, cz + 0.1, 1.36, 0.26, 1.16, 0, '#4a4440');
-      for (const a of [-0.55, 0.0]) { put(P.cyl, cx + a, 0.79, cz - 0.25, 0.2, 1.1, 0.2, 0, '#6e3a2c'); put(P.cyl, cx + a, 1.89, cz - 0.25, 0.24, 0.06, 0.24, 0, '#3a3532'); }
-      put(P.cone, cx + 0.7, 0.04, cz - 0.55, 0.5, 0.3, 0.5, 0, '#262524'); for (const b of [-0.1, 0.25, 0.6]) Bx(0.46, 0.3, b, 0.02, 0.22, 0.2, '#f2d27a');
-      return;
-    }
-    if (m.k === V.S_FACTORY) {
-      Bx(0, 0, 0, 1.94, 0.04, 1.94, '#a39a86');
-      Bx(0, 0.04, 0.1, 1.7, 0.6, 1.3, '#a5694a');
-      for (const a of [-0.57, 0, 0.57]) put(P.roof, cx + a, 0.64, cz + 0.1, 0.57, 0.22, 1.3, 0, '#5b6b78');
-      put(P.cyl, cx + 0.6, 0.04, cz - 0.72, 0.22, 1.5, 0.22, 0, '#7a4634'); put(P.cyl, cx + 0.6, 1.54, cz - 0.72, 0.26, 0.06, 0.26, 0, '#3a3532');
-      for (const a of [-0.6, -0.2, 0.2, 0.6]) Bx(a, 0.26, 0.76, 0.22, 0.2, 0.012, '#4d6a80');
       return;
     }
     if (m.k === V.S_DUMP) {
@@ -924,16 +787,6 @@ export function createView(canvas, G0) {
       for (let k = -1.2; k <= 1.2; k += 0.4) Bx(k, 0.36, -1.1, 0.04, 0.05, 0.08, k % 0.8 === 0 ? PAL.crimson : '#efe6d2');
       for (const [a, b, c] of [[1.35, 0.6, '#5a3a24'], [1.1, 0.75, '#2e2a26'], [-1.4, -0.4, '#8a5a34']]) { Bx(a, 0.04, b, 0.22, 0.12, 0.07, c); Bx(a + 0.1, 0.1, b, 0.06, 0.1, 0.06, c); }
       for (const a of [-1.7, 1.7]) { put(P.cyl, cx + a, 0, cz - 1.25, 0.03, 0.9, 0.03, 0, '#5b5b5b'); Bx(a + 0.12, 0.78, -1.25, 0.22, 0.12, 0.01, PAL.crimson); }
-      return;
-    }
-    if (m.k === V.S_BARRACKS) {
-      Bx(0, 0, 0, 2.94, 0.02, 1.94, '#b9a98a');
-      for (const [a, b, w, d] of [[0, -0.95, 2.94, 0.06], [0, 0.95, 2.94, 0.06], [-1.45, 0, 0.06, 1.94], [1.45, 0, 0.06, 1.94]]) Bx(a, 0, b, w, 0.3, d, '#c9b48a');
-      Bx(0, 0, -0.45, 2.1, 0.62, 0.7, '#cdb88f'); put(P.roof, cx, 0.62, cz - 0.45, 2.16, 0.26, 0.76, 0, '#6b4b3b');
-      for (let k = -0.8; k <= 0.8; k += 0.32) Bx(k, 0.25, -0.09, 0.1, 0.14, 0.02, '#5d7d95');
-      Bx(0, 0, 0.95, 0.4, 0.42, 0.1, '#8e7a58');
-      put(P.cyl, cx + 1.1, 0, cz + 0.5, 0.03, 1.3, 0.03, 0, '#5b5b5b'); Bx(1.25, 1.12, 0.5, 0.3, 0.18, 0.012, PAL.crimson);
-      for (let k = 0; k < 6; k++) Bx(-0.8 + k * 0.18, 0, 0.45, 0.05, 0.13, 0.05, '#3e4a5a');
       return;
     }
     if (m.k === V.S_SITE) {
@@ -1030,46 +883,110 @@ export function createView(canvas, G0) {
     }
   }
 
-  /* ---------- hareket eden arabalar ve yayalar ---------- */
-  let agents = [], agentEra = '';
-  function roadTiles() { const r = []; for (let i = 0; i < N * N; i++) if (G.r[i]) r.push(i); return r; }
+  /* ---------- trafik ve yayalar ----------
+     Araç sayısı gerçek trafik hesabından gelir (c.jam: trafik katmanıyla aynı sayı) ve yol sınıfına göre şeride dağılır:
+     yol yükselince şerit, hız, kaldırım ve araç sayısı kendiliğinden değişir. Yaya sayısı çevrede oturanlara ve dükkânlara bağlı.
+     Sadece kameranın çevresi canlandırılır; araçlar önündekini bekler, kalabalık kavşakta sırayla geçer. */
+  let agents = [], folk = [], idle = [], agentEra = '', carD = new Float32Array(0), footD = carD, near = [], nearT = 9, nearX = 1e9, nearZ = 0;
+  const DV = [[0, -1], [1, 0], [0, 1], [-1, 0]], inMap = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+  const grade = (i) => G.r[i] === 3 ? 4 : G.r[i] === 2 ? 1 : (G.rq && G.rq[i]) || 0;                     // 0 toprak, 1 parke, 2 asfalt, 3 bulvar, 4 otoyol
+  const lanesOf = (i) => grade(i) >= 3 && !elevated(i) ? 2 : 1;                                           // yön başına şerit
+  const laneOff = (i, l) => lanesOf(i) === 2 ? (l ? 0.36 : 0.17) : grade(i) === 2 && !elevated(i) ? 0.165 : 0.135;
+  const walkOff = (i) => elevated(i) ? 0.29 : [0.31, 0.36, 0.385, 0.48, 0.48][grade(i)];
+  const roadH = (i) => elevated(i) ? DECK + 0.005 : 0.016;
   function syncAgents() {
-    const T0 = V.totals(G), want = Math.min(170, Math.floor(3 + T0.P / 10)), tramOn = !!V.cache(G).cnt.tram, busOn = !!V.cache(G).cnt.bus, carOn = T0.yr >= 1908;
-    if (agentEra !== tramOn + '|' + carOn + '|' + busOn) { agentEra = tramOn + '|' + carOn + '|' + busOn; agents = []; }
-    const roads = roadTiles();
-    if (!roads.length) { agents = []; return; }
-    while (agents.length > want) agents.pop();
-    while (agents.length < want) {
-      const a = roads[(Math.random() * roads.length) | 0];
-      const cart = Math.random() < 0.35;
-      agents.push({ a, b: a, t: 1, sp: cart ? 0.55 : 0.32 + Math.random() * 0.12, cart, col: cart ? '#6b4b2e' : pick(['#7a3b2e', '#2e4a7a', '#4a6b3a', '#6a5a7a', '#8a7a5a', '#3a3a3a'], Math.random()), side: Math.random() < 0.5 ? 1 : -1 });
-      const g = agents[agents.length - 1];
-      if (busOn && Math.random() < 0.1) { g.bus = 1; g.sp = 0.8; } else if (tramOn && Math.random() < 0.12) { g.tram = 1; g.sp = 0.7; } else if (g.cart && carOn && Math.random() < (T0.yr >= 1930 ? 0.85 : 0.5)) { g.car = 1; g.sp = 0.95; }
+    const c = V.cache(G), yr = V.yearOf(G); if (!c.jam) V.traffic(G, c);
+    const era = [!!c.cnt.tram, !!c.cnt.bus, yr >= 1905, yr >= 1925, yr >= 1955].join(); if (era !== agentEra) { agentEra = era; agents = []; }
+    carD = new Float32Array(N * N); footD = new Float32Array(N * N); idle = [];
+    for (let i = 0; i < N * N; i++) {
+      const x = i % N, y = (i / N) | 0;
+      if (G.sv[i] === V.S_SMALLSQ || ((G.sv[i] === V.S_SQUARE || G.sv[i] === V.S_BIGSQ) && V.hash2(x, y, 31) < 0.8)) for (let k = 0; k < 2; k++) idle.push({ x: W(x) + (V.hash2(x, y, 40 + k) - 0.5) * 0.7, z: W(y) + (V.hash2(y, x, 44 + k) - 0.5) * 0.7, rot: V.hash2(x, y, 48 + k) * 6.28, w: V.hash2(x, y, 52 + k) });
+      if (!G.r[i]) continue;
+      const g = c.net[i] ? c.jam[i] || 0 : 0, per = g < 1 ? 0.05 * Math.min(1, g * 20) + 1.7 * Math.pow(g, 1.5) : Math.min(2.8, 1.75 + (g - 1) * 3);
+      carD[i] = per * lanesOf(i) * 2;
+      if (G.r[i] === 3) continue;
+      let f = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { if (!inMap(x + a, y + b)) continue; const j = (y + b) * N + x + a; f += (G.pop[j] || 0) / 45 + (G.z[j] === V.Z_COM && G.pg[j] >= 1 ? G.lv[j] * 0.3 : 0) + (G.sv[j] ? 0.25 : 0); }
+      footD[i] = Math.min(3.2, f);
     }
+    nearT = 9;
+  }
+  const vehicle = (i) => {
+    const yr = V.yearOf(G), c = V.cache(G).cnt, gr = grade(i), u = Math.random(), k = Math.random();
+    if (c.tram && gr >= 1 && gr < 4 && u < 0.06) return ['tram', 0.46, 0.7, '#b8342a']; if (c.bus && gr >= 1 && u > 0.93) return ['bus', 0.42, 0.8, pick(['#2f74b8', '#c23b2e', '#3f8f5a'], k)];
+    const horse = yr < 1905 ? 1 : yr < 1925 ? 0.6 : yr < 1955 ? 0.12 : 0;
+    if (Math.random() < horse) return k < 0.68 ? ['cart', 0.36, 0.5, pick(['#8a6238', '#7a5230', '#9c7446'], u)] : ['coach', 0.36, 0.65, pick(['#6b2a22', '#23394f', '#2f4a35', '#3a2c24'], u)];
+    if (yr < 1955) return k < 0.8 ? ['old', 0.23, 0.8, pick(['#2b2f35', '#5a2320', '#23405a', '#3f5038', '#7a6a4a'], u)] : ['oldtruck', 0.29, 0.65, pick(['#4a5a3a', '#6b3a2a', '#3a4a5a'], u)];
+    if (k < 0.07) return ['taxi', 0.26, 1, '#f0b81e']; const paint = pick(['#c23b2e', '#ecebe6', '#2b2f35', '#3a6ea5', '#aab2b8', '#5b7a5a', '#8d959c', '#e2ddd0', '#7a2f2a', '#26466b'], u);
+    return k < 0.5 ? ['sedan', 0.26, 1, paint] : k < 0.78 ? ['hatch', 0.22, 1, paint] : k < 0.9 ? ['van', 0.27, 0.9, pick(['#ecebe6', '#d9dcdc', '#3a6ea5', '#c9a23a'], u)] : ['truck', 0.34, 0.75, pick(['#c23b2e', '#3a6ea5', '#e2ddd0', '#3f7a4a'], u)];
+  };
+  function turn(i, din, foot) {          // sıradaki yön: düz gitmeyi ve kalabalık yolu sever, geri dönmez
+    const x = i % N, y = (i / N) | 0, w = [0, 0, 0, 0]; let s = 0;
+    for (let k = 0; k < 4; k++) { if (k === (din + 2) % 4) continue; const a = x + DV[k][0], b = y + DV[k][1], j = b * N + a; if (!inMap(a, b) || !G.r[j] || (foot && G.r[j] === 3)) continue; w[k] = (foot ? 0.3 + footD[j] : 0.12 + carD[j]) * (k === din ? 1.8 : 1); s += w[k]; }
+    if (!s) return -1; let u = Math.random() * s; for (let k = 0; k < 4; k++) if (w[k] && (u -= w[k]) <= 0) return k; return w.findIndex(v => v > 0);
+  }
+  const PT = { x: 0, z: 0, rot: 0 };
+  function along(g) {                    // kare içindeki yol: düz ya da dönüşte yay; sağdan gidilir, g.o sağa kayma
+    const cx = W(g.i % N), cz = W((g.i / N) | 0), a = DV[g.din], o = g.o, b = DV[g.dout], t = Math.min(1, g.t), ax = cx - a[0] * 0.5 - a[1] * o, az = cz - a[1] * 0.5 + a[0] * o, bx = cx + b[0] * 0.5 - b[1] * o, bz = cz + b[1] * 0.5 + b[0] * o;
+    if (g.din === g.dout) { PT.x = ax + (bx - ax) * t; PT.z = az + (bz - az) * t; PT.rot = Math.atan2(a[0], a[1]); return; }
+    const back = (g.din + 2) % 4 === g.dout, kx = back ? cx + a[0] * 0.3 : cx + (-a[1] - b[1]) * o, kz = back ? cz + a[1] * 0.3 : cz + (a[0] + b[0]) * o, q = 1 - t;
+    PT.x = q * q * ax + 2 * q * t * kx + t * t * bx; PT.z = q * q * az + 2 * q * t * kz + t * t * bz; PT.rot = Math.atan2(q * (kx - ax) + t * (bx - kx), q * (kz - az) + t * (bz - kz));
+  }
+  function heightAt(g) { const h = roadH(g.i), a = DV[g.t < 0.5 ? g.din : g.dout], s = g.t < 0.5 ? -1 : 1, x = g.i % N + a[0] * s, y = ((g.i / N) | 0) + a[1] * s, j = y * N + x; if (!inMap(x, y) || !G.r[j]) return h; return h + (roadH(j) - h) * Math.abs(g.t - 0.5); }
+  function spawn(i, foot, full) {
+    const x = i % N, y = (i / N) | 0, k0 = (Math.random() * 4) | 0; let din = -1;
+    for (let q = 0; q < 4; q++) { const k = (k0 + q) % 4, a = x - DV[k][0], b = y - DV[k][1]; if (inMap(a, b) && G.r[b * N + a]) { din = k; break; } } if (din < 0) return null;
+    const out = turn(i, din, foot), g = { i, din, dout: out < 0 ? (din + 2) % 4 : out, t: Math.random() * 0.98, s: full ? 1 : 0, die: 0 };
+    if (foot) {
+      const yr = V.yearOf(G), old = yr < 1925, u = Math.random(), v = Math.random(); g.side = Math.random() < 0.5 ? 1 : -1; g.o = g.side * walkOff(i); g.j = (Math.random() - 0.5) * 0.05; g.sp = 0.13 + Math.random() * 0.07; g.k = u < 0.42 ? 'lady' : old && u < 0.85 ? 'hat' : 'man'; g.z = Math.random() < 0.13 ? 0.68 : 0.95 + Math.random() * 0.12;
+      g.c = pick(old ? ['#7a3b2e', '#2e4a7a', '#4a6b3a', '#6a5a7a', '#8a7a5a', '#3a3a3a', '#b9a88a'] : ['#c9473a', '#3f7fc0', '#f0ece2', '#e0a83a', '#4f9a6a', '#33363c', '#c97fa0', '#7fb6c9'], v); g.p = pick(old ? ['#3a332c', '#4a3f3a', '#5a4a5f', '#7a5a4a'] : ['#2f3f5a', '#23262b', '#6b6459', '#4a5f7f', '#8a7f6a'], Math.random());
+    } else { [g.k, g.len, g.sp, g.c] = vehicle(i); g.lane = lanesOf(i) === 2 && Math.random() < 0.5 ? 1 : 0; g.o = laneOff(i, g.lane); g.sp *= 0.92 + Math.random() * 0.16; }
+    return g;
+  }
+  /* Kameranın çevresindeki her kare için istenen sayıyı tutturur; eksik yere ekler, fazlayı usulca siler */
+  function populate(list, dens, cap, foot, R) {
+    let sum = 0; for (const i of near) sum += dens[i]; const night = foot ? 1 - LK.uNight.value * 0.65 : 1, k = Math.min(1, cap / Math.max(1, sum * night)) * night, have = new Map(), lim = (R + 2) ** 2; let total = 0, n = 0;
+    for (let q = list.length - 1; q >= 0; q--) { const g = list[q], x = W(g.i % N) - cam.tx, z = W((g.i / N) | 0) - cam.tz; if (!G.r[g.i] || x * x + z * z > lim) { list[q] = list[list.length - 1]; list.pop(); continue; } if (!g.die) { have.set(g.i, (have.get(g.i) || 0) + 1); n++; } }
+    const miss = []; for (const i of near) { const w = Math.floor(dens[i] * k + V.hash2(i % N, (i / N) | 0, foot ? 63 : 64)); total += w; for (let d = w - (have.get(i) || 0); d > 0; d--) miss.push(i); }
+    const full = n < total * 0.5; let add = total - n;
+    if (add > 0) { if (!full) add = Math.min(add, 24); while (add-- > 0 && miss.length) { const q = (Math.random() * miss.length) | 0, g = spawn(miss[q], foot, full); miss[q] = miss[miss.length - 1]; miss.pop(); if (g) list.push(g); } }
+    else if (-add > total * 0.08 + 2) { let rem = -add; for (const g of list) { if (!rem) break; if (!g.die && have.get(g.i) > dens[g.i] * k + 1) { g.die = 1; have.set(g.i, have.get(g.i) - 1); rem--; } } }
+  }
+  const lineup = new Map(), keyOf = (i, d, l) => i * 8 + d * 2 + l;
+  function advance(g, foot) {            // sonraki kareye geç
+    const x = g.i % N + DV[g.dout][0], y = ((g.i / N) | 0) + DV[g.dout][1], j = y * N + x; if (!inMap(x, y) || !G.r[j]) { g.die = 1; g.t = 1; return; }
+    g.i = j; g.t -= 1; g.din = g.dout; const k = turn(j, g.din, foot); g.dout = k < 0 ? (g.din + 2) % 4 : k; if (k < 0 && !foot && G.r[j] >= 2) g.die = 1;
+    if (!foot) { const l = lanesOf(j); g.lane = l === 1 ? 0 : g.wide ? g.lane : Math.random() < 0.5 ? 1 : 0; g.wide = l === 2; }
   }
   function stepAgents(dt) {
-    P.agent.count = 0;
-    for (const g of agents) {
-      g.t += dt * g.sp;
-      if (g.t >= 1) {
-        g.t = 0; g.a = g.b;
-        const opts = V.neigh4(G, g.a).filter(j => G.r[j]);
-        if (!opts.length || !G.r[g.a]) { g.b = g.a; continue; }
-        const fwd = opts.filter(j => j !== g.prev);
-        g.prev = g.a; g.b = pick(fwd.length ? fwd : opts, Math.random());
-      }
-      const ax = W(g.a % N), az = W((g.a / N) | 0), bx = W(g.b % N), bz = W((g.b / N) | 0);
-      const dx = bx - ax, dz = bz - az, x = ax + dx * g.t + dz * 0.13 * g.side, z = az + dz * g.t - dx * 0.13 * g.side;
-      const wa = elevated(g.a), wb = elevated(g.b), onB = wa && wb ? DECK + 0.005 : wa || wb ? 0.015 + (DECK - 0.01) * (wa ? 1 - g.t : g.t) : 0.015;
-      const rot = Math.atan2(dx, dz);
-      const fx = Math.sin(rot), fz = Math.cos(rot), A = (f, y0, w, h, l, c) => put(P.agent, x + fx * f, onB + y0, z + fz * f, w, h, l, rot, c);
-      if (g.bus) { A(0, 0.03, 0.14, 0.15, 0.42, '#2f74b8'); A(0, 0.1, 0.145, 0.05, 0.39, '#1d2b38'); A(0, 0.18, 0.12, 0.012, 0.38, '#e9eef0'); }
-      else if (g.tram) { A(0, 0.03, 0.14, 0.15, 0.46, '#b8342a'); A(0, 0.1, 0.145, 0.05, 0.42, '#f3e3b8'); A(0, 0.18, 0.1, 0.02, 0.4, '#e9e2d0'); }
-      else if (g.car) { A(0, 0.02, 0.12, 0.05, 0.26, g.paint || (g.paint = pick(['#c23b2e', '#e8e6df', '#2b2f35', '#3a6ea5', '#d9b24a', '#5b7a5a', '#8d959c'], Math.random()))); A(-0.015, 0.065, 0.1, 0.045, 0.14, '#27323c'); A(0.128, 0.03, 0.09, 0.02, 0.008, '#fff3c4'); }
-      else if (g.cart) { A(-0.05, 0.04, 0.12, 0.07, 0.18, g.col); A(-0.05, 0.1, 0.09, 0.04, 0.13, '#c9a86a'); A(0.13, 0.03, 0.05, 0.08, 0.13, '#6b4a34'); A(0.2, 0.08, 0.035, 0.05, 0.05, '#5a3d2a'); }
-      else { A(0, 0, 0.045, 0.085, 0.035, g.col); A(0, 0.085, 0.036, 0.036, 0.036, '#e2b48c'); }
+    const R = Math.max(9, Math.min(32, cam.dist * 0.8 + 5)); nearT += dt || 0.016;
+    if (nearT > 0.4 || Math.abs(cam.tx - nearX) + Math.abs(cam.tz - nearZ) > 1.2 || near.R !== Math.round(R)) {
+      nearT = 0; nearX = cam.tx; nearZ = cam.tz; near = []; const x0 = Math.max(0, Math.floor(cam.tx + N / 2 - R)), x1 = Math.min(N - 1, Math.ceil(cam.tx + N / 2 + R)), y0 = Math.max(0, Math.floor(cam.tz + N / 2 - R)), y1 = Math.min(N - 1, Math.ceil(cam.tz + N / 2 + R));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * N + x; if (G.r[i] && (W(x) - cam.tx) ** 2 + (W(y) - cam.tz) ** 2 <= R * R) near.push(i); }
+      near.R = Math.round(R); populate(agents, carD, small ? 700 : 1000, false, R); populate(folk, footD, cam.dist > 60 ? 0 : small ? 380 : 600, true, R);
     }
-    flush(P.agent);
+    const fade = Math.max(dt, 0.016) * 2.5, blend = Math.min(1, dt * 4), jam = V.cache(G).jam;
+    const life = (l) => { for (let q = l.length - 1; q >= 0; q--) { const g = l[q]; g.s = g.die ? g.s - fade : Math.min(1, g.s + fade); if (g.s <= 0) { l[q] = l[l.length - 1]; l.pop(); } } };
+    life(agents); life(folk); mReset('mover');
+    lineup.clear(); for (const g of agents) { const k = keyOf(g.i, g.din, g.lane), a = lineup.get(k); if (a) a.push(g); else lineup.set(k, [g]); }
+    if (dt) for (const row of lineup.values()) {
+      row.sort((a, b) => b.t - a.t);
+      for (let q = 0; q < row.length; q++) {
+        const g = row[q], gr = grade(g.i), heavy = jam ? jam[g.i] || 0 : 0; let lim = 2;
+        if (q) lim = row[q - 1].i === g.i ? row[q - 1].t - (row[q - 1].len + g.len) / 2 - 0.04 : 2;
+        else {
+          const x = g.i % N + DV[g.dout][0], y = ((g.i / N) | 0) + DV[g.dout][1], j = y * N + x;
+          if (inMap(x, y) && G.r[j]) {
+            const nx = lineup.get(keyOf(j, g.dout, Math.min(g.lane, lanesOf(j) - 1))); if (nx) { let last = 9, len = 0; for (const o of nx) if (o.i === j && o.t < last) { last = o.t; len = o.len; } if (last < 9) lim = 1 + last - (len + g.len) / 2 - 0.04; }
+            if (jam && jam[j] > 0.45) { let l = 0; for (const [a, b] of DV) if (inMap(x + a, y + b) && G.r[(y + b) * N + x + a]) l++; if (l >= 3 && g.t < 0.92 && ((Math.floor(clock * 0.28 + V.hash2(x, y, 9)) & 1) !== (g.dout & 1))) lim = Math.min(lim, 0.9 - g.len * 0.3); }   // kavşakta sıra
+          }
+        }
+        const v = g.sp * [0.75, 0.85, 1, 1.25, 2][gr] / (1 + Math.max(0, heavy - 0.4) * 1.4), go = Math.min(g.t + dt * v, Math.max(g.t, lim)); g.t = go; if (g.t >= 1) advance(g, false);
+      }
+    }
+    for (const g of agents) { g.o += (laneOff(g.i, g.lane) - g.o) * blend; along(g); mdl(g.k, 'mover', PT.x, heightAt(g), PT.z, PT.rot, g.s, g.s, g.s, g.c, '#ffffff'); }
+    for (const g of folk) { if (dt) { g.t += dt * g.sp; if (g.t >= 1) advance(g, true); g.o += (g.side * walkOff(g.i) + g.j - g.o) * blend; } along(g); const s = g.s * g.z; mdl(g.k, 'mover', PT.x, heightAt(g) - 0.003, PT.z, PT.rot, s, s, s, g.c, g.p); }
+    if (cam.dist < 50) for (const p of idle) if ((p.x - cam.tx) ** 2 + (p.z - cam.tz) ** 2 < R * R && p.w > LK.uNight.value * 0.7) mdl(p.w < 0.5 ? 'lady' : 'man', 'mover', p.x, 0.03, p.z, p.rot, 1, 1, 1, pick(['#7a3b2e', '#3f6f9a', '#4f7a4a', '#b9a88a', '#6a5a7a'], p.w * 7 % 1), '#3a3a40');
+    mFlush('mover');
   }
 
   /* ---------- önizleme, kapsama katmanı, seçim ---------- */
@@ -1342,9 +1259,9 @@ export function createView(canvas, G0) {
     stacks = []; const add = (x, y, h, k) => stacks.push({ x: x - N / 2, z: y - N / 2, h, k }), c = V.cache(G);
     for (let i = 0; i < N * N; i++) {
       const sv = G.sv[i], x = i % N, y = (i / N) | 0; if (!sv) { if (G.z[i] === V.Z_RES && G.lv[i] >= 2 && G.lv[i] <= 3 && G.pg[i] >= 1 && V.hash2(x, y, 61) < 0.12) add(x + 0.6, y + 0.45, 1.05, 0.45); continue; }
-      if ((sv === V.S_DOKUM || sv === V.S_COAL) && c.served[i]) add(x + 0.6, y + 0.4, 1.25, 1);
+      if (sv === V.S_DOKUM && c.served[i]) { const a = facing(i), q = Math.cos(a), w = Math.sin(a); add(x + 0.5 + 0.1 * q - 0.38 * w, y + 0.5 - 0.1 * w - 0.38 * q, 1.22, 1); } else if (sv === V.S_COAL && c.served[i]) add(x + 0.6, y + 0.4, 0.6, 0.8);
     }
-    for (const m of G.multi || []) if (m.k === V.S_FACTORY || m.k === V.S_POWER || m.k === V.S_CEMENT) { add(m.x + 0.5, m.y + 0.6, 1.7, 1.5); add(m.x + 1.3, m.y + 0.6, 1.7, 1.5); } else if (m.k === V.S_NUCLEAR) add(m.x + 0.55, m.y + 0.6, 1.5, 3);
+    for (const m of G.multi || []) if (m.k === V.S_FACTORY || m.k === V.S_POWER || m.k === V.S_CEMENT) { const z = m.k === V.S_POWER ? -0.68 : -0.62; for (const x of [-0.5, 0.3]) add(m.x + 1 + (m.r ? z : x), m.y + 1 + (m.r ? -x : z), 1.72, 1.5); } else if (m.k === V.S_NUCLEAR) add(m.x + 0.55, m.y + 0.6, 1.5, 3);
   }
   function stepSmoke() {
     const p = P.smoke; p.count = 0; if (cam.dist > 46) { flush(p); return; }
@@ -1357,18 +1274,19 @@ export function createView(canvas, G0) {
   }
   function frame(dt, running) {
     clock += dt;
-    if (running) { stepAgents(dt * running); stepTrain(dt * running); stepBoats(dt * running); }
+    stepAgents(dt * Math.sqrt(running || 0));
+    if (running) { stepTrain(dt * running); stepBoats(dt * running); }
     if (govGroup) govGroup.traverse(o => { if (o.userData.flag) o.rotation.y = Math.sin(clock * 2.2) * 0.25; });
     // Zayıf telefon: kareler yavaşsa çözünürlük kademeli düşer (kendiliğinden, bir daha yükselmez)
     if (document.visibilityState === 'visible') { slowT += dt; if (++slowN >= 90) { const pr = renderer.getPixelRatio(); if (slowT / slowN > 0.036 && pr > 1) { renderer.setPixelRatio(Math.max(1, pr - 0.25)); resize(); } slowT = slowN = 0; } }
-    sky3(dt); stepSmoke(dt);
+    sky3(dt); stepSmoke(dt); repack();
     renderer.render(scene, camera);
   }
-  function setGame(g) { G = g; N = G.N; agents = []; syncAll(); stepAgents(0); cam.tx = 0; cam.tz = 0; placeCamera(); }
+  function setGame(g) { G = g; N = G.N; agents = []; folk = []; syncAll(); cam.tx = 0; cam.tz = 0; placeCamera(); stepAgents(0); }
 
   resize(); syncAll(); placeCamera();
   return { setGame, syncAll, syncDay, syncBuild, frame, resize, tileAt, screenOf, pan, zoomAt, rotate, focus, setPreview, setOverlay, select, cam, renderer,
-    get overlay() { return overlay; }, setCycle: (v) => { dayCycle = v; }, setTime: (t) => { todFix = t; }, settle: () => { sky3(9); }, scene, camera, sunrise: () => { todFix = null; tod = 0.14; }, get trainCount() { return trains.length; }, tickTrains: stepTrain, trainInfo: () => trains.map(t => ({ s: +t.s.toFixed(1), len: t.len, dir: t.dir, wait: +t.wait.toFixed(1), kind: t.kind, dest: t.dest, at: t.at })), placeCamera };
+    get overlay() { return overlay; }, setCycle: (v) => { dayCycle = v; }, setTime: (t) => { todFix = t; }, settle: () => { sky3(9); }, scene, camera, sunrise: () => { todFix = null; tod = 0.14; }, agents: () => agents, traffic: () => ({ cars: agents.length, folk: folk.length, near: near.length, at: (i) => agents.filter(g => g.i === i).length, carD, footD }), get trainCount() { return trains.length; }, tickTrains: stepTrain, trainInfo: () => trains.map(t => ({ s: +t.s.toFixed(1), len: t.len, dir: t.dir, wait: +t.wait.toFixed(1), kind: t.kind, dest: t.dest, at: t.at })), placeCamera };
 }
 
 /* Üçgen prizma çatı: x -0.5..0.5, y 0..1 (sırt), z -0.5..0.5 */
@@ -1403,11 +1321,16 @@ float cloudAt(vec2 p){ float n = vn(p * .055 + uTime * vec2(.012, .007)) * .65 +
 /* Lambert malzemeye doku, köşe koyulaşması, cam, kar, sonbahar ve bulut gölgesi ekler. Ek çizim maliyeti yok denecek kadar azdır. */
 function dress(mat, U, kind) {
   mat.customProgramCacheKey = () => 'vali-' + kind + (mat.flatShading ? 'f' : 's') + (mat.map ? 'm' : '');
+  const mod = kind === 'model' || kind === 'mover';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vLN; varying vec3 vLP; uniform float uTime;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vLN; varying vec3 vLP; uniform float uTime;' + (mod ? '\nattribute vec2 aM; attribute vec3 tint2; varying vec2 vM; flat varying float vR;' : ''))
+      .replace('#include <color_vertex>', !mod ? '#include <color_vertex>' : `#include <color_vertex>
+        vM = aM; vR = fract(instanceMatrix[3].x * 7.31 + instanceMatrix[3].z * 3.17); ${kind === 'model' ? 'bool t1_ = aM.x < .5 || (aM.x > 4.5 && aM.x < 6.5); bool t2_ = (aM.x > 1.5 && aM.x < 2.5) || (aM.x > 6.5 && aM.x < 7.5);' : 'bool t1_ = aM.x < .5 || (aM.x > 11.5 && aM.x < 13.5); bool t2_ = (aM.x > 6.5 && aM.x < 7.5) || (aM.x > 9.5 && aM.x < 11.5);'}
+        vColor.rgb = color * (t1_ ? instanceColor.rgb : t2_ ? tint2 : vec3(1.));`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLP = position; vec4 wp_ = vec4(position, 1.);
+        ${kind === 'mover' ? 'if (aM.x > 9.5 && aM.x < 13.5) { float ph_ = sin((instanceMatrix[3].x + instanceMatrix[3].z) * 62.); float hip_ = aM.x < 11.5 ? .066 : .114; float sg_ = (aM.x < 10.5 || (aM.x > 11.5 && aM.x < 12.5)) ? 1. : -1.; transformed.z += sg_ * ph_ * (hip_ - position.y) * .75; }' : ''}
         #ifdef USE_INSTANCING
           vec3 sc_ = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
           vLP = position * sc_; vLN = normalize(mat3(instanceMatrix) * (normal / sc_)); wp_ = instanceMatrix * wp_;
@@ -1434,6 +1357,32 @@ function dress(mat, U, kind) {
         glow_ += vec3(1., .66, .28) * step(.8, diffuseColor.r) * step(diffuseColor.b, .3) * step(.55, diffuseColor.g) * uNight * wall;
         diffuseColor.rgb *= mix(.58, 1., smoothstep(-.02, .42, vWP.y + (1. - wall) * .5));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .93, .97), smoothstep(.6, .9, vLN.y) * uSnow * .95);`,
+      model: `
+        float m_ = floor(vM.x + .5), wall = 1. - step(.5, abs(vLN.y)); vec2 wuv = vec2(abs(vLN.x) > abs(vLN.z) ? vWP.z : vWP.x, vWP.y);
+        float dist_ = length(vViewPosition), near_ = 1. - smoothstep(14., 34., dist_); vec3 v_ = normalize(vViewPosition); float fr = pow(1. - abs(dot(v_, normalize(normal))), 2.);
+        float dusk = smoothstep(.15, .7, uNight);
+        if (m_ == 5. || m_ == 6.) {
+          vec2 c_ = vec2(vM.y, vLP.y * 3.03), id = floor(c_), f_ = fract(c_); float cw = m_ - 5., rr = h21(id + vR * 51.), sharp = 1. - smoothstep(30., 62., dist_);
+          float mx = mix(smoothstep(.17, .2, f_.x) * smoothstep(.83, .8, f_.x), smoothstep(.03, .06, f_.x) * smoothstep(.97, .94, f_.x), cw), my = mix(smoothstep(.24, .28, f_.y) * smoothstep(.84, .8, f_.y), smoothstep(.1, .14, f_.y), cw);
+          float w_ = mix(mix(.36, .8, cw), mx * my, sharp); vec3 gl = mix(vec3(.05, .1, .15), vec3(.1, .2, .27), rr) + vec3(.3, .42, .52) * (fr * .8 + .16 * vn(wuv * 2.)); vec3 wl = diffuseColor.rgb * (1. - .12 * step(.93, f_.y) * sharp);
+          diffuseColor.rgb = mix(wl, gl * mix(1., 1.35, cw), w_); float on_ = step(.45, h21(id + vR * 17. + floor(uTime * .02 + rr * 9.) * .01)) * dusk; glow_ += mix(vec3(.95, .5, .16), vec3(.9, .64, .34), rr) * on_ * w_; 
+        } else if (m_ == 1.) {
+          float wi_ = floor(vM.y + .5), rr = h21(vec2(wi_ * 3.7, vR * 91.)); diffuseColor.rgb = mix(vec3(.05, .09, .13), vec3(.11, .19, .25), rr) + vec3(.34, .46, .56) * (fr * .8 + .12 * vn(wuv * 3.));
+          float on_ = step(.42, h21(vec2(wi_ * 1.9 + floor(uTime * .02 + rr * 9.), vR * 13.))) * dusk; glow_ += mix(vec3(.95, .5, .16), vec3(.9, .64, .34), rr) * on_; diffuseColor.rgb *= 1. - on_ * .6;
+        } else if (m_ == 4.) {
+          float goods = vn(wuv * vec2(26., 18.) + vR * 40.); diffuseColor.rgb = mix(vec3(.1, .15, .18), mix(vec3(.5, .28, .16), vec3(.2, .36, .4), h21(floor(wuv * 14.))), goods * .55) + vec3(.3, .4, .48) * fr; glow_ += vec3(.9, .6, .28) * dusk * (.55 + .5 * goods);
+        } else if (m_ == 2. || m_ == 8.) {
+          float slope = step(.2, vLN.y) * step(vLN.y, .985), along = abs(vLN.x) > abs(vLN.z) ? vWP.z : vWP.x, row = vWP.y * 26., t1 = fract(row), t2 = fract(along * 17. + floor(row) * .5);
+          diffuseColor.rgb *= mix(1., (.74 + .3 * t1) * (.9 + .14 * smoothstep(0., .3, t2) * smoothstep(1., .7, t2)) + (h21(vec2(floor(along * 17. + floor(row) * .5), floor(row))) - .5) * .22, slope * near_);
+        } else if (m_ == 9.) { diffuseColor.rgb *= .75 + .6 * vn(vWP.xz * 14. + vWP.y * 11.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .32, .08), uAutumn * .5); }
+        else if (m_ == 20.) glow_ += diffuseColor.rgb * uNight * 1.2;
+        else { diffuseColor.rgb *= 1. + (vn(wuv * vec2(9., 14.)) - .5) * .16 * wall * near_; if (m_ == 0.) diffuseColor.rgb *= 1. - .08 * wall * near_ * step(.84, fract(vWP.y * 22.)); }
+        diffuseColor.rgb *= mix(.62, 1., smoothstep(-.02, .36, vWP.y + (1. - wall) * .5));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .93, .97), smoothstep(.35, .7, vLN.y) * uSnow * (.75 + .25 * vn(vWP.xz * 3.)));`,
+      mover: `
+        float m_ = floor(vM.x + .5); if (m_ == 1.) { float fr = pow(1. - abs(dot(normalize(vViewPosition), normalize(normal))), 2.); diffuseColor.rgb += vec3(.25, .33, .4) * (fr + .12); }
+        if (m_ == 20.) glow_ += vec3(1.5, 1.25, .8) * uNight; if (m_ == 21.) glow_ += vec3(1.3, .08, .04) * uNight;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .93, .97), step(.8, vLN.y) * uSnow * .35);`,
       roof: `
         float dist_ = length(vViewPosition), near_ = 1. - smoothstep(12., 30., dist_); float slope = step(.2, vLN.y) * step(vLN.y, .98);
         float along = abs(vLN.x) > abs(vLN.z) ? vWP.z : vWP.x; float row = vWP.y * 26.; float t1 = fract(row), t2 = fract(along * 17. + floor(row) * .5);
@@ -1463,7 +1412,7 @@ function dress(mat, U, kind) {
       plain: `diffuseColor.rgb *= .8 + .2 * smoothstep(0., .2, vWP.y);`,
       lamp: `glow_ += vec3(1.6, 1.05, .45) * uNight;`,
     }[kind] || '';
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (mod ? 'varying vec2 vM; flat varying float vR;\n' : '') + NOISE)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nvec3 glow_ = vec3(0.); {' + F + '\n diffuseColor.rgb *= mix(cloudAt(vWP.xz), 1., uNight); } totalEmissiveRadiance += glow_;');
   };
   return mat;
