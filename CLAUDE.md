@@ -12,6 +12,10 @@ numbers close to historical reality. Landscape only, phone first, stylised 3D. D
 - `src/view.js`: Three.js scene. Reads `G`, never writes it. Instanced pools for trees, buildings, agents.
 - `src/ui.js`: HUD, panels, touch input (`pointer*` on the canvas), game loop (1x = 2 s per game day, 30 days per month).
 - `tools/build.py` inlines css/engine/view/ui into `web/index.html`; Three.js is loaded from `web/vendor/` via an import map.
+- Look: shader extras live at the end of `view.js` (`dress(mat, U, kind)`, `waterMaterial`); day/night, seasons and fog in `sky3`. No post-processing (phone GPU).
+- `public/thumbs.webp` (building cards) is rendered from the game itself: after adding a building or changing its model run
+  `node tools/thumbs.js` (needs `web/` served on localhost:8765), then build again. Order = `THUMBS` in `ui.js`.
+- `public/demo.json` is the city behind the main menu for players without a save. UI: `#tools` is the bottom dock, `#flyout` the card strip.
 - `self.__vali` exposes hooks for tests (`paint`, `step`, `setTool`, …).
 
 ## Workflow

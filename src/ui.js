@@ -190,8 +190,9 @@ function boot() {
   addEventListener('pagehide', save);
 }
 
+const applyDay = () => { const off = G.opt && G.opt.night === false; view.setCycle(!off); };
 function startGame(g) {
-  G = g; view.setGame(G); selected = -1; view.select(-1); closePanel();
+  G = g; view.setGame(G); applyDay(); view.sunrise(); selected = -1; view.select(-1); closePanel();
   $('#menu').hidden = true;
   if (!G.gov) {
     // Kamerayı dış yolun yakınına getir
@@ -554,7 +555,7 @@ function openFlyout(g, btn) {
   // Çok ilerideki (30 yıldan uzak) binalar listeyi kalabalıklaştırmasın; açılmamış olanlar sonda durur
   const yr = VL.yearOf(G), far = (k) => { const d = VL.SVD[k]; return d && d.year ? d.year - yr : 0; };
   const items = GROUPS[g].filter(k => far(k) <= 30).sort((a, b) => (far(a) > 0) - (far(b) > 0));
-  f.classList.toggle('two', items.length > 5);
+  if (panelKind) closePanel();
   f.innerHTML = items.map(k => {
     const d = VL.SVD[k], railLock = (k === 'rail' || (d && d.needRail)) && !(G.fx && G.fx.rail), portLock = k === 'pier' && !VL.cache(G).cnt.port;
     const yearLock = d && d.year && VL.yearOf(G) < d.year;
@@ -563,13 +564,29 @@ function openFlyout(g, btn) {
     const cost = k === 'roadup' ? (() => { const g = VL.B.roadGrade.filter(x => x.year && x.year <= VL.yearOf(G)).pop(); return g ? g.name + ' · ' + g.cost + '/kare' : 'Parke taşı 1870'; })() : k === 'road' ? VL.B.cost.road + '/kare' : k === 'rail' ? VL.B.cost.rail + '/kare' : d.line ? d.cost + '/kare' : fmt(d.cost);
     const resTxt = d && d.res ? Object.keys(d.res).map(r => ' + ' + d.res[r] + ' ' + VL.RES_NAME[r].toLocaleLowerCase('tr')).join('') : '';
     const sub = have ? 'Şehirde var' : locked ? (yearLock ? d.year + ' yılında açılır' : railLock ? 'Demiryolu görevinden sonra' : portLock ? 'Önce liman' : d.minP + ' nüfustan sonra') : cost + resTxt;
-    return `<button data-tool="${k}" class="${k === tool ? 'on' : ''}" ${locked ? 'disabled' : ''}>${ico(k)}<span><b>${TOOL_INFO[k].name}</b><small>${sub}</small></span></button>`;
+    return `<button data-tool="${k}" class="${k === tool ? 'on' : ''}" ${locked ? 'disabled' : ''}>${thumb(k)}<span><b>${TOOL_INFO[k].name}</b><small>${sub}</small></span></button>`;
   }).join('');
-  f.hidden = false;
-  const r = btn.getBoundingClientRect();
-  f.style.top = Math.max(52, Math.min(innerHeight - f.offsetHeight - 6, r.top - 4)) + 'px';
+  f.hidden = false; f.scrollLeft = 0;
+  document.querySelectorAll('#tools .tool').forEach(b => b.classList.toggle('open', b === btn));
 }
-function closeFlyout() { $('#flyout').hidden = true; }
+function closeFlyout() { $('#flyout').hidden = true; document.querySelectorAll('#tools .open').forEach(b => b.classList.remove('open')); }
+/* Bina resimleri: oyunun kendi çiziminden tools/thumbs.js ile üretilir (public/thumbs.webp, sıra THUMBS) */
+const THUMBS = Object.values(GROUPS).flat(), TCOL = 8;
+function thumb(k) { const i = THUMBS.indexOf(k), rows = Math.ceil(THUMBS.length / TCOL); return `<i class="th" style="background-position:${(i % TCOL) / (TCOL - 1) * 100}% ${Math.floor(i / TCOL) / (rows - 1) * 100}%;background-size:${TCOL * 100}% ${rows * 100}%"></i>`; }
+/* Küçük harita: gerçek araziden çizilir (yeni şehir ve kayıt listesi) */
+function drawMini(cv, g) {
+  const N = g.N, x = cv.getContext('2d'); cv.width = cv.height = N; const im = x.createImageData(N, N), d = im.data;
+  const T = { [VL.T_WATER]: [58, 132, 168], [VL.T_FOREST]: [74, 118, 56], [VL.T_ROCK]: [150, 143, 128] };
+  for (let i = 0; i < N * N; i++) {
+    let c = T[g.t[i]] || [138, 178, 92];
+    if (g.t[i] === VL.T_ROCK) { const k = 0.72 + Math.min(6, g.h[i]) * 0.09; c = c.map(v => v * k); }
+    if (g.dep && g.dep[i]) c = g.dep[i] === VL.D_COAL ? [48, 46, 46] : [170, 92, 58];
+    if (g.z[i]) c = g.z[i] === VL.Z_FARM ? [214, 190, 98] : g.z[i] === VL.Z_COM ? [86, 128, 190] : g.lv[i] ? [186, 92, 66] : c;
+    if (g.sv[i]) c = [240, 232, 212]; if (g.r[i]) c = [226, 208, 170]; if (g.rl && g.rl[i]) c = [62, 56, 52];
+    d.set([c[0], c[1], c[2], 255], i * 4);
+  }
+  x.putImageData(im, 0, 0);
+}
 
 function riskHtml() {
   const r = G.risk || {}, off = G.opt && !G.opt.disasters;
@@ -587,10 +604,11 @@ function gameHtml() {
   <button class="wide ${overlayPinned === 'water' ? 'on' : ''}" id="gWater">${ico('layers')} Su kapsama katmanı</button>
   <button class="wide ${autoOn() ? 'on' : ''}" id="gAuto">Alan çizerken otomatik sokak: ${autoOn() ? 'açık' : 'kapalı'}</button>
   <button class="wide ${G.opt && G.opt.disasters ? 'on' : ''}" id="gDis">Doğal afetler: ${G.opt && G.opt.disasters ? 'açık' : 'kapalı'}</button>
+  <button class="wide ${G.opt && G.opt.night === false ? '' : 'on'}" id="gNight">Gece ve gündüz: ${G.opt && G.opt.night === false ? 'hep gündüz' : 'açık'}</button>
   <button class="wide" id="gMenu">Ana menü</button>
   <p class="note">Oyun her ay ve uygulamadan çıkarken kendiliğinden kaydedilir.</p>
   <p class="note">Tek parmakla haritayı kaydır, iki parmakla yakınlaştır ve döndür. İnşa ederken iki noktaya dokun ya da basılı tutup sürükle, sonra ✓ ile onayla. Bilgisayarda sürükleyerek çiz, Enter ile onayla, sağ tıkla döndür.</p>
-  <p class="note small">Vali · prototip 1 · ${VL.dateText(G)}</p>`;
+  <p class="note small">Vali 0.12 · ${VL.dateText(G)}</p>`;
 }
 function bindGame() {
   $('#gSave').onclick = () => { if (save()) toast('Kaydedildi.'); };
@@ -599,6 +617,7 @@ function bindGame() {
   $('#gWater').onclick = () => { overlayPinned = overlayPinned === 'water' ? false : 'water'; setTool(tool); renderPanel(); };
   $('#gAuto').onclick = () => { G.opt = G.opt || {}; G.opt.autoRoads = !autoOn(); renderPanel(); };
   $('#gDis').onclick = () => { G.opt.disasters = !G.opt.disasters; renderPanel(); };
+  $('#gNight').onclick = () => { G.opt = G.opt || {}; G.opt.night = G.opt.night === false; applyDay(); renderPanel(); };
   $('#gMenu').onclick = () => { save(); closePanel(); setSpeed(0); showMenu(!!readIdx().length); };
 }
 
@@ -845,7 +864,7 @@ function clearPlan() { plan = null; anchor = -1; view.setPreview([], []); $('#pl
 function placePlanBar() {
   if (!plan) return;
   const el = $('#plan'), p = view.screenOf(plan.b), w = el.offsetWidth, h = el.offsetHeight;
-  const x = Math.max(76, Math.min(innerWidth - w - 8, p.x - w / 2)), y = Math.max(52, Math.min(innerHeight - h - 8, p.y - h - 22));
+  const x = Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2)), y = Math.max(52, Math.min(innerHeight - h - 64, p.y - h - 22));
   el.style.transform = `translate(${x}px,${y}px)`;
 }
 function confirmPlan() {
@@ -895,50 +914,62 @@ function inspect(i) {
 }
 
 /* ---------- ana menü ve yeni şehir ---------- */
+/* Kaydı olmayan oyuncunun menüsünde örnek şehir durur (public/demo.json); G'ye dokunmaz */
+let demo = null;
+function menuCity(hasSave) {
+  if (hasSave) return;
+  const show = () => { if ($('#menu').hidden || !demo) return; view.setGame(demo); view.focus(demo.gov.y * demo.N + demo.gov.x + 5, 19); };
+  if (demo) show(); else fetch('demo.json').then(r => r.json()).then(g => { demo = g; show(); }).catch(() => {});
+}
 function showMenu(hasSave) {
-  const m = $('#menu'); m.hidden = false;
+  const m = $('#menu'); m.hidden = false; closeFlyout(); view.setTime(0.6); menuCity(hasSave);
   const maps = [['river', 'Nehir kenarı', 'Dengeli başlangıç: su, orman ve maden bir arada.'], ['flat', 'Geniş ova', 'Verimli toprak (+%20 tarla verimi), bol yer. Taş ve maden yalnızca kuzeydoğudaki tepede.'], ['mount', 'Dağlık', 'Maden ve taş bol, düz arazi dar bir vadi. Toprak zayıf (−%10).'], ['lake', 'Büyük göl', 'Şehir gölün çevresine yayılır. Liman ve iskeleler için uzun kıyı.'], ['sea', 'Deniz kıyısı', 'Liman ticareti %20 daha kârlı. Sonbaharda fırtına kıyıyı vurur.']];
   let mapSel = 'river';
   const years = [[1850, 1, 'Kasaba kuruluyor: at arabaları, tarlalar, ilk görev su kemeri.'], [1900, 1, 'Elektrik çağı: demiryolu ve su kemeri hazır, 12.000 hazine. Sıradaki görev kanalizasyon.'], [1950, 1, 'Motor çağı: otoyol bağlantısı dahil önceki görevler hazır, 30.000 hazine. Sıradaki görev havalimanı.'], [2000, 1, 'Bilgi çağı: metro hattı dahil önceki görevler hazır, 80.000 hazine. Sıradaki görev fuar merkezi.'], [2026, 1, 'Bugün: hızlı tren dahil önceki görevler hazır, 150.000 hazine. İklim ve yenilenebilir enerji görevleri seni bekliyor.']];
   let yearSel = 1850;
-  m.innerHTML = `<div class="menu-card">
-    <h1>Vali</h1><p class="sub">Şehrini kur, büyüt, yönet.</p>
-    <div class="menu-actions">
-      ${hasSave ? '<button class="primary" id="mCont">Devam et</button>' : ''}
-      <button class="${hasSave ? '' : 'primary'}" id="mNew">Yeni şehir</button>
-      ${hasSave ? '<button id="mLoad">Kayıtlar</button>' : ''}
+  const seeds = {}, reseed = () => maps.forEach(([k], n) => { seeds[k] = ((Date.now() + n * 1709 + Math.floor(Math.random() * 9000)) % 9973) + 1; }); reseed();
+  m.innerHTML = `<div class="menu-main">
+      <div class="plate"><h1>Vali</h1><p>Şehrini kur, büyüt, yönet.</p></div>
+      <div class="menu-actions">
+        ${hasSave ? '<button class="primary" id="mCont">Devam et</button>' : ''}
+        <button class="${hasSave ? '' : 'primary'}" id="mNew">Yeni şehir</button>
+        ${hasSave ? '<button id="mLoad">Kayıtlar</button>' : ''}
+      </div>
     </div>
-    <div class="saves" hidden></div>
-    <div class="setup" hidden>
-      <h3>Harita</h3><div class="cards">${maps.map(([k, n]) => `<button class="card ${k === mapSel ? 'on' : ''}" data-map="${k}"><i class="map-${k}"></i><span>${n}</span></button>`).join('')}</div><p class="note" id="mapNote">${maps[0][2]}</p>
-      <h3>Başlangıç yılı</h3><div class="chips years">${years.map(([y, ok]) => `<button class="chip ${y === yearSel ? 'on' : ''}" data-year="${y}" ${ok ? '' : 'disabled'}>${y}${ok ? '' : ' · yakında'}</button>`).join('')}</div><p class="note" id="yearNote">${years[0][2]}</p>
-      <button class="primary" id="mGo">Şehri kur</button>
-    </div></div>`;
+    <div class="sheet saves" hidden></div>
+    <div class="sheet setup" hidden>
+      <div class="sheet-h"><button class="back" id="mBack">Geri</button><h2>Yeni şehir</h2><button class="back" id="mSeed">Başka arazi göster</button><button class="primary" id="mGo">Şehri kur</button></div>
+      <div class="cards">${maps.map(([k, n]) => `<button class="card ${k === mapSel ? 'on' : ''}" data-map="${k}"><canvas></canvas><span>${n}</span></button>`).join('')}</div><p class="note" id="mapNote">${maps[0][2]}</p>
+      <div class="chips years">${years.map(([y, ok]) => `<button class="chip ${y === yearSel ? 'on' : ''}" data-year="${y}" ${ok ? '' : 'disabled'}>${y}</button>`).join('')}</div><p class="note" id="yearNote">${years[0][2]}</p>
+    </div>`;
+  const pane = (n) => { m.querySelector('.menu-main').hidden = !!n; m.querySelector('.saves').hidden = n !== 'saves'; m.querySelector('.setup').hidden = n !== 'setup'; };
+  const minis = () => maps.forEach(([k], n) => setTimeout(() => { const c = m.querySelector(`[data-map=${k}] canvas`); if (c) drawMini(c, VL.newGame({ seed: seeds[k], map: k })); }, 30 + n * 40));
+  $('#mBack').onclick = () => pane(''); $('#mSeed').onclick = () => { reseed(); minis(); };
   if (hasSave) $('#mCont').onclick = () => { fullscreen(true); startGame(loadSave() || G); };
   const list = () => {
     migrateLegacy();
     const box = m.querySelector('.saves'), l = readIdx().sort((a, b) => b.t - a.t);
-    box.innerHTML = `<h3>Kayıtlı şehirler <span>${l.length} / ${MAX_SLOTS}</span></h3>` + (l.length ? l.map(x => `<div class="slot" data-id="${x.id}">
-      <i class="map-${x.map || 'river'}"></i><span><b>${(x.name || 'Şehir').replace(/</g, '&lt;')}</b><small>${MAP_NAME[x.map] || ''} · ${x.date} · ${fmt(x.pop || 0)} kişi</small></span>
-      <button class="go" data-act="open">Aç</button><button class="del" data-act="del" aria-label="Sil">${ico('close')}</button></div>`).join('') : '<p class="note">Kayıtlı şehir yok.</p>') +
-      '<button class="wide" data-act="back">Geri</button>';
+    box.innerHTML = `<div class="sheet-h"><button class="back" data-act="back">Geri</button><h2>Kayıtlı şehirler</h2><span>${l.length} / ${MAX_SLOTS}</span></div>` + (l.length ? l.map(x => `<div class="slot" data-id="${x.id}">
+      <canvas></canvas><span><b>${(x.name || 'Şehir').replace(/</g, '&lt;')}</b><small>${MAP_NAME[x.map] || ''} · ${x.date} · ${fmt(x.pop || 0)} kişi</small></span>
+      <button class="go" data-act="open">Aç</button><button class="del" data-act="del" aria-label="Sil">${ico('close')}</button></div>`).join('') : '<p class="note">Kayıtlı şehir yok.</p>');
+    box.querySelectorAll('.slot').forEach((el, n) => setTimeout(() => { const g = loadSlot(el.dataset.id), c = el.querySelector('canvas'); if (g && c) drawMini(c, g); }, 30 + n * 60));
   };
-  if (hasSave) $('#mLoad').onclick = () => { list(); m.querySelector('.saves').hidden = false; m.querySelector('.menu-actions').hidden = true; };
+  if (hasSave) $('#mLoad').onclick = () => { list(); pane('saves'); };
   m.querySelector('.saves').onclick = (e) => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const row = b.closest('.slot'), id = row && row.dataset.id;
-    if (b.dataset.act === 'back') { m.querySelector('.saves').hidden = true; m.querySelector('.menu-actions').hidden = false; return; }
+    if (b.dataset.act === 'back') { pane(''); return; }
     if (b.dataset.act === 'open') { const g = loadSlot(id); if (g) { fullscreen(true); startGame(g); } else toast('Bu kayıt açılamadı.'); return; }
     if (b.dataset.act === 'del') {
       if (b.dataset.sure) { deleteSlot(id); if (G && G.slot === id) G.slot = null; list(); if (!readIdx().length) showMenu(false); }
       else { b.dataset.sure = 1; b.classList.add('sure'); b.innerHTML = 'Emin misin?'; }
     }
   };
-  $('#mNew').onclick = () => { m.querySelector('.setup').hidden = false; m.querySelector('.menu-actions').hidden = true; };
+  $('#mNew').onclick = () => { pane('setup'); minis(); };
   $('#mGo').onclick = () => {
     if (readIdx().length >= MAX_SLOTS) { toast(`En çok ${MAX_SLOTS} şehir kaydedilebilir. Kayıtlar'dan birini sil.`); return; }
     save();      // açık şehri kaybetme
-    const g = VL.newGame({ seed: (Date.now() % 9973) + 1, map: mapSel, year: yearSel }); g.slot = newSlotId();
+    const g = VL.newGame({ seed: seeds[mapSel], map: mapSel, year: yearSel }); g.slot = newSlotId();
     fullscreen(true); startGame(g);
   };
   m.querySelector('.years').onclick = (e) => { const b = e.target.closest('[data-year]'); if (!b || b.disabled) return; yearSel = +b.dataset.year; m.querySelectorAll('.years .chip').forEach(c => c.classList.toggle('on', c === b)); $('#yearNote').textContent = years.find(x => x[0] === yearSel)[2]; };
@@ -981,7 +1012,7 @@ function loop(t) {
 self.__vali = {
   G: () => G, view: () => view, setTool, setSpeed, startGame, inspect, save, togglePanel,
   step(n) { for (let k = 0; k < n; k++) VL.step(G); view.syncDay(); view.syncBuild(); drainMessages(); updateHud(true); },
-  plan: () => plan, confirmPlan, tapBuild,
+  plan: () => plan, confirmPlan, tapBuild, THUMBS, TCOL,
   paint(t, cells) { const r = VL.apply(G, t, cells); view.syncBuild(); drainMessages(); updateHud(true); showHint(); return r; },
 };
 

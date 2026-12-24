@@ -10,7 +10,7 @@ head = ('<!doctype html>\n<html lang="tr">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">\n'
         '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n'
         '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="Vali">\n'
-        '<meta name="theme-color" content="#171d20">\n'
+        '<meta name="theme-color" content="#12304f">\n'
         '<meta name="description" content="Telefonda yatay ekranda oynanan, 1850\'den başlayan şehir kurma oyunu.">\n'
         '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icons/icon-192.png">\n<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">\n')
 i = t.index('<div id="app">')
@@ -21,6 +21,9 @@ open(os.path.join(W, 'index.html'), 'w', encoding='utf-8').write(web)
 for f in ['three.module.js', 'three.core.js', 'LICENSE']:
     shutil.copy(os.path.join(R, 'vendor', 'three', f), os.path.join(W, 'vendor', f))
 shutil.copy(os.path.join(R, 'public', 'manifest.webmanifest'), os.path.join(W, 'manifest.webmanifest'))
+for f in ['thumbs.webp', 'demo.json']:
+    shutil.copy(os.path.join(R, 'public', f), os.path.join(W, f))
+shutil.copytree(os.path.join(R, 'public', 'fonts'), os.path.join(W, 'fonts'), dirs_exist_ok=True)
 shutil.copytree(os.path.join(R, 'public', 'icons'), os.path.join(W, 'icons'), dirs_exist_ok=True)
 h = hashlib.sha1(web.encode()).hexdigest()[:10]
 open(os.path.join(W, 'sw.js'), 'w').write(rd('public/sw.js').replace('__BUILD__', h))

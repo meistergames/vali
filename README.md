@@ -120,3 +120,9 @@ Kod © Mehmet. Three.js © three.js yazarları, MIT lisansı (`vendor/three/LICE
 - Ulaşım › Yol yükselt: toprak yol → parke taşı (1870) → asfalt cadde (1925) → bulvar (1955). Kapasite ×1,7 / ×2,8 / ×4,6; bakım da artar.
 - Trafik yeniden ayarlandı: şehir büyüdükçe yolculuklar uzar, işyerleri de trafik üretir; büyük şehirde toprak yollar tıkanır.
 - Düzeltme: kalabalık şehirlerde binaların duvarları/çatıları kayboluyordu (çizim havuzu doluyordu); havuzlar artık gerektikçe büyür.
+
+## Sürüm 0.12: yeni görünüm ve menü
+- **Işık ve hava**: gece-gündüz (Menü'den kapatılabilir), gece yanan pencereler ve sokak lambaları, sonbahar ve kar, bulut gölgesi, baca dumanı.
+- **Arazi**: kıvrılan kıyılar, dalgalı ve köpüklü su, çimen ve kaya dokusu, haritanın dışında sise karışan çevre. Kiremit, cam ve kaldırım dokuları; yeni ağaçlar ve araçlar.
+- **Menü**: araçlar altta tek sıra, binalar resimli kart (`tools/thumbs.js` üretir), ana menüde yaşayan şehir, yeni şehirde gerçek arazi haritaları ve "Başka arazi göster".
+- Yavaş telefonlarda çözünürlük kendiliğinden düşer. Yazı tipi: Barlow (SIL OFL).

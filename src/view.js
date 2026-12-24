@@ -14,7 +14,7 @@ const PAL = {
   wall: ['#ece0c4', '#e6d4b3', '#dccaa6', '#f0e7d3'], roof: ['#a9553a', '#9b4a33', '#b8673f', '#7f4b3a'],
   wall3: ['#dac5a7', '#cbb391', '#e2cfb2', '#c1ab8c'], roof3: ['#5f5852', '#6c4b3b', '#555e66'],
   comWall: ['#d9cba9', '#cfbc98', '#e3d6ba'], comRoof: ['#5b6b78', '#4f5d68', '#66717a'],
-  awning: ['#c0392b', '#2e86c1', '#27ae60', '#d4ac0d', '#8e44ad'],
+  awning: ['#c0392b', '#2e86c1', '#27ae60', '#d4ac0d', '#7d4a63'],
   timber: '#c9a56f', barn: '#9c3b2e', barnRoof: '#4a3b34', silo: '#c7c2b8', hay: '#d8b85a',
   stone: '#bdb5a5', waterLit: '#5aa6d6', crimson: '#b0262f', govWall: '#efe6d2', govRoof: '#7b3f2e',
   leaf: ['#3f7a3a', '#4c8a3f', '#356b35', '#5a9446', '#2f6431'], trunk: '#6e4f33',
@@ -29,21 +29,23 @@ export function createView(canvas, G0) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.16;
   const scene = new THREE.Scene();
-  const sky = C('#cfe2ec');
+  const sky = C('#b9cdb4');
   scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 80, 210);
+  scene.fog = new THREE.Fog(sky, 60, 170);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.3, 400);
 
-  const hemi = new THREE.HemisphereLight('#e6f1ff', '#8a7a5a', 1.15);
+  const hemi = new THREE.HemisphereLight('#cfe4ff', '#8f7d58', 1.5);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight('#fff0d4', 2.1);
+  const sun = new THREE.DirectionalLight('#ffe6bd', 3.4);
   sun.castShadow = true;
   const small = Math.min(innerWidth, innerHeight) < 600;
-  sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+  sun.shadow.mapSize.set(small ? 1536 : 2048, small ? 1536 : 2048); sun.shadow.radius = 2.5;
   sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
   scene.add(sun); scene.add(sun.target);
-  const SUN_DIR = new THREE.Vector3(-0.55, 1, 0.35).normalize();
+  const SUN_DIR = new THREE.Vector3(-0.72, 0.9, 0.42).normalize();
+  const LK = lookUniforms();
 
   const world = new THREE.Group(); scene.add(world);
   const W = (x) => x - N / 2 + 0.5;               // kare -> dünya
@@ -54,21 +56,22 @@ export function createView(canvas, G0) {
     roof: prismGeometry(),
     cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0),
     cone: new THREE.ConeGeometry(0.5, 1, 6).translate(0, 0.5, 0),
-    blob: new THREE.IcosahedronGeometry(0.5, 0).translate(0, 0.5, 0),
+    blob: new THREE.IcosahedronGeometry(0.5, 1).translate(0, 0.5, 0),
+    leafy: leafyGeometry(), fir: firGeometry(),
     pyr: new THREE.ConeGeometry(0.71, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0),
   };
   const lam = (o) => new THREE.MeshLambertMaterial(Object.assign({ flatShading: true }, o));
-  function pool(g, cap, shadow = true) {
-    const m = new THREE.InstancedMesh(g, lam({}), cap);
+  function pool(g, cap, shadow = true, kind = 'build') {
+    const m = new THREE.InstancedMesh(g, dress(lam({ flatShading: kind !== 'leaf' }), LK, kind), cap); m.userData.kind = kind;
     m.count = 0; m.over = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     world.add(m); return m;
   }
   // Statik (ağaçlar) ve dinamik (binalar) havuzlar ayrı: binalar her gün yenilenir, ağaçlar sadece değişince
   const P = {
-    tCone: pool(geo.cone, 9000), tBlob: pool(geo.blob, 4000), tTrunk: pool(geo.box, 13000),
-    box: pool(geo.box, 16000), roof: pool(geo.roof, 10000), cyl: pool(geo.cyl, 1500), cone: pool(geo.cone, 1500), pyr: pool(geo.pyr, 200), blob: pool(geo.blob, 800),
-    agent: pool(geo.box, 300, false), train: pool(geo.box, 160, true), bridge: pool(geo.box, 3000, true), boat: pool(geo.box, 40, true),
+    tCone: pool(geo.fir, 9000, true, 'fir'), tBlob: pool(geo.leafy, 4000, true, 'leaf'), tTrunk: pool(geo.box, 13000, false, 'plain'),
+    box: pool(geo.box, 16000), roof: pool(geo.roof, 10000, true, 'roof'), cyl: pool(geo.cyl, 1500), cone: pool(geo.cone, 1500), pyr: pool(geo.pyr, 200), blob: pool(geo.blob, 800),
+    agent: pool(geo.box, 900, false, 'plain'), deco: pool(geo.box, 3000, true, 'plain'), lamp: pool(geo.blob, 900, false, 'lamp'), train: pool(geo.box, 200, true, 'plain'), bridge: pool(geo.box, 3000, true, 'plain'), boat: pool(geo.box, 40, true, 'plain'), smoke: smokePool(world, geo.blob),
   };
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), T = new THREE.Vector3(), E = new THREE.Euler(), COL = new THREE.Color();
   const UP = new THREE.Vector3(0, 1, 0);
@@ -87,7 +90,7 @@ export function createView(canvas, G0) {
       const p = P[k]; if (!p.over) continue;
       const need = Math.ceil((p.instanceMatrix.count + p.over) * 1.4);
       world.remove(p); p.material.dispose(); p.dispose();
-      P[k] = pool(p.geometry, need, p.castShadow); any = true;
+      P[k] = pool(p.geometry, need, p.castShadow, p.userData.kind); any = true;
     }
     return any;
   }
@@ -113,73 +116,90 @@ export function createView(canvas, G0) {
     const eu = u / m + 0.5, ev = v / m + 0.5, a = cornerH(x, y), b = cornerH(x + 1, y), c = cornerH(x, y + 1), d = cornerH(x + 1, y + 1);
     return peakH(x, y) * (1 - m) + m * ((a * (1 - eu) + b * eu) * (1 - ev) + (c * (1 - eu) + d * eu) * ev);
   }
+  /* Kıyı yumuşatma: su-kara sınırındaki kare köşeleri komşularına doğru kayar, basamaklı kıyı kıvrılır.
+     Üzerinde yapı ya da yol olan kıyı düz rıhtım gibi kalır. */
+  const RIM = 46;                                   // haritanın dışında sise karışan çevre arazi
+  let vx = null, vz = null, coastSig = '';
+  const usedAt = (i) => G.r[i] || (G.rl && G.rl[i]) || G.z[i] || G.sv[i];
+  const wet = (x, y) => G.t[Math.min(N - 1, Math.max(0, y)) * N + Math.min(N - 1, Math.max(0, x))] === V.T_WATER;
+  function coastOf() { let a = 0, b = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!wet(x, y) && usedAt(y * N + x) && (wet(x + 1, y) || wet(x - 1, y) || wet(x, y + 1) || wet(x, y - 1) || wet(x + 1, y + 1) || wet(x - 1, y - 1) || wet(x + 1, y - 1) || wet(x - 1, y + 1))) { a++; b = (b * 31 + y * N + x) | 0; } return G.tv + ':' + a + ':' + b; }
+  function smoothCoast() {
+    const M1 = N + 1; vx = new Float32Array(M1 * M1); vz = new Float32Array(M1 * M1);
+    const px = [], pz = [], nb = [], lim = new Float32Array(M1 * M1);
+    for (let y = 0; y <= N; y++) for (let x = 0; x <= N; x++) {
+      const k = y * M1 + x; px[k] = x; pz[k] = y; nb[k] = null; if (!x || !y || x === N || y === N) continue;
+      const a = wet(x - 1, y - 1), b = wet(x, y - 1), c = wet(x - 1, y), d = wet(x, y), L = [];
+      if (a !== b) L.push(k - M1); if (c !== d) L.push(k + M1); if (a !== c) L.push(k - 1); if (b !== d) L.push(k + 1);
+      if (L.length !== 2) continue; nb[k] = L;
+      let u = false; for (const [q, w] of [[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]]) if (usedAt(w * N + q)) u = true;
+      lim[k] = u ? 0.05 : 0.42;
+    }
+    for (let it = 0; it < 5; it++) {
+      const qx = px.slice(), qz = pz.slice();
+      for (let k = 0; k < nb.length; k++) if (nb[k]) { const [a, b] = nb[k]; qx[k] = px[k] * 0.4 + (px[a] + px[b]) * 0.3; qz[k] = pz[k] * 0.4 + (pz[a] + pz[b]) * 0.3; const x = k % M1, y = (k / M1) | 0; qx[k] = Math.max(x - lim[k], Math.min(x + lim[k], qx[k])); qz[k] = Math.max(y - lim[k], Math.min(y + lim[k], qz[k])); }
+      for (let k = 0; k < nb.length; k++) { px[k] = qx[k]; pz[k] = qz[k]; }
+    }
+    for (let k = 0; k < nb.length; k++) { vx[k] = px[k] - (k % M1); vz[k] = pz[k] - ((k / M1) | 0); }
+  }
   function buildTerrain() {
-    if (terrain) { world.remove(terrain); terrain.geometry.dispose(); }
-    if (water) { world.remove(water); water.geometry.dispose(); }
-    const pos = [], col = [], wpos = [];
-    const quad = (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, color) => {
-      pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz);
-      for (let k = 0; k < 6; k++) col.push(color.r, color.g, color.b);
+    if (terrain) { world.remove(terrain); terrain.geometry.dispose(); terrain.material.dispose(); }
+    if (water) { world.remove(water); water.geometry.dispose(); water.material.dispose(); }
+    smoothCoast(); coastSig = coastOf();
+    const M1 = N + 1, pos = [], col = [], wpos = [], wsh = [];
+    const X = (x, y) => x - N / 2 + (x >= 0 && y >= 0 && x <= N && y <= N ? vx[y * M1 + x] : 0), Z = (x, y) => y - N / 2 + (x >= 0 && y >= 0 && x <= N && y <= N ? vz[y * M1 + x] : 0);
+    const out = (x, y) => Math.max(0, -x, -y, x - N + 1, y - N + 1);
+    const typeAt = (x, y) => {
+      const o = out(x, y); if (!o) return G.t[y * N + x];
+      if (wet(x, y)) return V.T_WATER;                                  // nehir ve deniz haritanın dışında da sürer
+      return V.fbm(x / 11 + 40, y / 11 + 40, G.seed + 5) > 0.56 ? V.T_FOREST : V.T_GRASS;
     };
-    const hOf = (x, y) => {
-      if (x < 0 || y < 0 || x >= N || y >= N) return -1.4;
-      const i = y * N + x, t = G.t[i];
-      return t === V.T_WATER ? -0.42 : 0;
+    // Renkler köşelerde ortalanır: çimen, orman ve kıyı birbirine yumuşak geçer
+    const cc = new THREE.Color(), tc = new Map();
+    const tileCol = (x, y) => {
+      const key = (x + 200) * 1000 + y + 200; let c = tc.get(key); if (c) return c;
+      const t = typeAt(x, y); c = new THREE.Color();
+      if (t === V.T_WATER) c.set('#b7a273'); else if (t === V.T_FOREST) c.set('#55813a');
+      else if (t === V.T_ROCK) c.set('#8b8a68');
+      else c.set('#83b054').offsetHSL((V.fbm(x / 9, y / 9, G.seed + 31) - 0.5) * 0.07, 0, (V.fbm(x / 6, y / 6, G.seed + 17) - 0.5) * 0.12);
+      tc.set(key, c); return c;
     };
-    const cc = new THREE.Color(), grassy = new THREE.Color('#7f8a5c');
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const i = y * N + x, t = G.t[i], h = hOf(x, y), r = V.hash2(x, y, G.seed);
-      const x0 = x - N / 2, x1 = x0 + 1, z0 = y - N / 2, z1 = z0 + 1;
-      if (t === V.T_WATER) { cc.set(PAL.bed); wpos.push(x0, -0.13, z0, x0, -0.13, z1, x1, -0.13, z1, x0, -0.13, z0, x1, -0.13, z1, x1, -0.13, z0); }
-      else if (t === V.T_ROCK && G.dep && G.dep[i]) cc.set(G.dep[i] === V.D_COAL ? '#3a3735' : '#a25a36').offsetHSL(0, 0, (r - 0.5) * 0.05);
-      else if (t === V.T_ROCK) cc.set(G.h[i] >= 5 ? PAL.snow : pick(PAL.rock, r)).offsetHSL(0, 0, (r - 0.5) * 0.05);
-      else if (t === V.T_FOREST) cc.set(PAL.forestFloor).offsetHSL(0, 0, (r - 0.5) * 0.02);
-      else cc.set(PAL.grass[0]).offsetHSL((V.fbm(x / 9, y / 9, G.seed + 31) - 0.5) * 0.04, 0, (V.fbm(x / 6, y / 6, G.seed + 17) - 0.5) * 0.09 + (r - 0.5) * 0.012);
-      let hA = h, hB = h, hC = h, hD = h;      // köşeler: (x0,z0) (x1,z0) (x0,z1) (x1,z1)
-      if (t === V.T_ROCK) {
-        hA = cornerH(x, y); hB = cornerH(x + 1, y); hC = cornerH(x, y + 1); hD = cornerH(x + 1, y + 1);
-        const p = peakH(x, y), mx = x0 + 0.5 + (r - 0.5) * 0.3, mz = z0 + 0.5 + (V.hash2(y, x, 3) - 0.5) * 0.3;
-        const tri = (ax, ay, az, bx, by, bz) => { pos.push(ax, ay, az, bx, by, bz, mx, p, mz); const g = Math.min(ay, by) < 0.02 && !G.dep[i] ? grassy : cc; for (let k = 0; k < 3; k++) { const q = k < 2 ? g : cc; col.push(q.r, q.g, q.b); } };
-        tri(x0, hA, z0, x0, hC, z1); tri(x0, hC, z1, x1, hD, z1); tri(x1, hD, z1, x1, hB, z0); tri(x1, hB, z0, x0, hA, z0);
-      } else quad(x0, h, z0, x0, h, z1, x1, h, z1, x1, h, z0, cc);
-      // Yan duvarlar: komşu daha alçaksa aşağı iner
-      const side = (nx, ny, ax, az, bx, bz, ha, hb) => {
-        const nh = hOf(nx, ny); if (nh >= Math.max(ha, hb)) return;
-        const wc = new THREE.Color(t === V.T_ROCK ? '#7d746a' : nh < -1 ? PAL.skirt : PAL.bank);
-        if (t === V.T_ROCK) wc.offsetHSL(0, 0, -0.04);
-        quad(bx, hb, bz, ax, ha, az, ax, nh, az, bx, nh, bz, wc);
-        if (nh < -1) { const dc = new THREE.Color(PAL.skirtDark); quad(bx, -0.9, bz, ax, -0.9, az, ax, -1.4, az, bx, -1.4, bz, dc); }
-      };
-      side(x, y - 1, x1, z0, x0, z0, hB, hA); side(x, y + 1, x0, z1, x1, z1, hC, hD);
-      side(x - 1, y, x0, z0, x0, z1, hA, hC); side(x + 1, y, x1, z1, x1, z0, hD, hB);
+    const corner = (x, y) => { const c = new THREE.Color(0, 0, 0); for (const [a, b] of [[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]]) c.add(tileCol(a, b)); return c.multiplyScalar(0.25); };
+    const tri3 = (a, b, c, ca, cb, c3) => { pos.push(...a, ...b, ...c); for (const q of [ca, cb, c3]) col.push(q.r, q.g, q.b); };
+    const bed = new THREE.Color('#4f6b58'), bank = new THREE.Color('#a48b60');
+    for (let y = -RIM; y < N + RIM; y++) for (let x = -RIM; x < N + RIM; x++) {
+      const t = typeAt(x, y), o = out(x, y), i = y * N + x;
+      const A = [X(x, y), 0, Z(x, y)], B = [X(x + 1, y), 0, Z(x + 1, y)], C3 = [X(x, y + 1), 0, Z(x, y + 1)], D = [X(x + 1, y + 1), 0, Z(x + 1, y + 1)];
+      if (t === V.T_WATER) {
+        for (const q of [A, B, C3, D]) q[1] = -0.5;
+        tri3(A, C3, D, bed, bed, bed); tri3(A, D, B, bed, bed, bed);
+        const wl = (a, b) => typeAt(a, b) !== V.T_WATER, sh = (a, b) => (wl(a - 1, b - 1) || wl(a, b - 1) || wl(a - 1, b) || wl(a, b)) ? 1 : 0;
+        const sa = sh(x, y), sb = sh(x + 1, y), sc = sh(x, y + 1), sd = sh(x + 1, y + 1), n4 = wl(x - 1, y) + wl(x + 1, y) + wl(x, y - 1) + wl(x, y + 1), sm = n4 ? 0.5 : sa + sb + sc + sd ? 0.32 : 0;
+        const m = [(A[0] + B[0] + C3[0] + D[0]) / 4, -0.12, (A[2] + B[2] + C3[2] + D[2]) / 4], up = (q) => [q[0], -0.12, q[2]];
+        for (const [p1, s1, p2, s2] of [[A, sa, C3, sc], [C3, sc, D, sd], [D, sd, B, sb], [B, sb, A, sa]]) { wpos.push(...up(p1), ...up(p2), ...m); wsh.push(s1, s2, sm); }
+        const wall = (nx, ny, p, q) => { if (typeAt(nx, ny) === V.T_WATER) return; const a = [p[0], 0, p[2]], b = [q[0], 0, q[2]], a2 = [p[0], -0.5, p[2]], b2 = [q[0], -0.5, q[2]]; tri3(a, a2, b2, bank, bed, bed); tri3(a, b2, b, bank, bed, bank); };
+        wall(x, y - 1, A, B); wall(x + 1, y, B, D); wall(x, y + 1, D, C3); wall(x - 1, y, C3, A);
+      } else if (t === V.T_ROCK) {
+        const r = V.hash2(x, y, G.seed), dep = G.dep && G.dep[i];
+        if (dep) cc.set(dep === V.D_COAL ? '#33302f' : '#a3552f'); else cc.set(G.h[i] >= 5 ? PAL.snow : pick(PAL.rock, r));
+        cc.offsetHSL(0, 0, (r - 0.5) * 0.05); const q = cc.clone();
+        A[1] = cornerH(x, y); B[1] = cornerH(x + 1, y); C3[1] = cornerH(x, y + 1); D[1] = cornerH(x + 1, y + 1);
+        const m = [x - N / 2 + 0.5 + (r - 0.5) * 0.3, peakH(x, y), y - N / 2 + 0.5 + (V.hash2(y, x, 3) - 0.5) * 0.3];
+        const cv = (p, a, b) => p[1] < 0.02 ? corner(a, b) : q, ca = cv(A, x, y), cb = cv(B, x + 1, y), c3 = cv(C3, x, y + 1), cd = cv(D, x + 1, y + 1);
+        tri3(A, C3, m, ca, c3, q); tri3(C3, D, m, c3, cd, q); tri3(D, B, m, cd, cb, q); tri3(B, A, m, cb, ca, q);
+      } else {
+        const ca = corner(x, y), cb = corner(x + 1, y), c3 = corner(x, y + 1), cd = corner(x + 1, y + 1);
+        if (o > 1) { const lift = (a, b) => { const d = Math.max(0, out(a, b) - 6); return d <= 0 ? 0 : Math.max(0, V.fbm(a / 9, b / 9, G.seed + 77) - 0.42) * Math.min(1, d / 12) * 9 * (typeAt(a, b) === V.T_WATER || typeAt(a - 1, b) === V.T_WATER || typeAt(a, b - 1) === V.T_WATER || typeAt(a - 1, b - 1) === V.T_WATER ? 0 : 1); }; A[1] = lift(x, y); B[1] = lift(x + 1, y); C3[1] = lift(x, y + 1); D[1] = lift(x + 1, y + 1); }
+        tri3(A, C3, D, ca, c3, cd); tri3(A, D, B, ca, cd, cb);
+      }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
-    terrain = new THREE.Mesh(g, lam({ vertexColors: true }));
-    terrain.receiveShadow = true; world.add(terrain);
-    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.computeVertexNormals();
-    water = new THREE.Mesh(wg, new THREE.MeshPhongMaterial({ color: PAL.waterLit, transparent: true, opacity: 0.84, shininess: 90, specular: '#cfe8ff' }));
-    water.receiveShadow = true; world.add(water);
-    buildShore();
-  }
-
-  /* Kıyıda sığ su: karaya komşu su karelerinin kenarında açık şerit ve ince köpük */
-  const shoreMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false });
-  function buildShore() {
-    const sh = new THREE.Color('#a9d8dc'), foam = new THREE.Color('#ffffff');
-    flatMesh('shore', shoreMat, (q) => {
-      const land = (x, y) => x >= 0 && y >= 0 && x < N && y < N && G.t[y * N + x] !== V.T_WATER;
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-        if (G.t[y * N + x] !== V.T_WATER) continue;
-        const x0 = x - N / 2, z0 = y - N / 2, w = 0.3 + V.hash2(x, y, 41) * 0.14;
-        if (land(x, y - 1)) { q(x0, z0, x0 + 1, z0 + w, -0.125, sh); q(x0, z0, x0 + 1, z0 + 0.07, -0.12, foam); }
-        if (land(x, y + 1)) { q(x0, z0 + 1 - w, x0 + 1, z0 + 1, -0.125, sh); q(x0, z0 + 0.93, x0 + 1, z0 + 1, -0.12, foam); }
-        if (land(x - 1, y)) { q(x0, z0, x0 + w, z0 + 1, -0.125, sh); q(x0, z0, x0 + 0.07, z0 + 1, -0.12, foam); }
-        if (land(x + 1, y)) { q(x0 + 1 - w, z0, x0 + 1, z0 + 1, -0.125, sh); q(x0 + 0.93, z0, x0 + 1, z0 + 1, -0.12, foam); }
-      }
-    }).renderOrder = 1;
+    terrain = new THREE.Mesh(g, dress(lam({ vertexColors: true, flatShading: false }), LK, 'ground'));
+    terrain.receiveShadow = true; terrain.castShadow = true; world.add(terrain);
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.setAttribute('shore', new THREE.Float32BufferAttribute(wsh, 1)); wg.computeVertexNormals();
+    water = new THREE.Mesh(wg, waterMaterial(LK)); water.receiveShadow = true; world.add(water);
   }
 
   /* ---------- düz katmanlar: yol, bölge, tarla ---------- */
@@ -208,10 +228,10 @@ export function createView(canvas, G0) {
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false;
     flat[key] = m; world.add(m); return m;
   }
-  const roadMat = lam({ vertexColors: true, flatShading: false });
+  const roadMat = dress(lam({ vertexColors: true, flatShading: false }), LK, 'road');
   const zoneMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.38, depthWrite: false });
   const fieldTex = makeFieldTexture();
-  const fieldMat = lam({ vertexColors: true, map: fieldTex, flatShading: false });
+  const fieldMat = dress(lam({ vertexColors: true, map: fieldTex, flatShading: false }), LK, 'field');
 
   /* Şerit çizici: bir karedeki bağlantılara göre düz kollar ya da iki dik bağlantıda yuvarlak köşe.
      DIRS: kuzey, doğu, güney, batı. offs: şeridin ekseninden kaymalar (raylar için ±). */
@@ -253,7 +273,8 @@ export function createView(canvas, G0) {
   const DECK = 0.2;   // köprü tablası yüksekliği
   function buildRoads() {
     const cc = new THREE.Color(), rail = new THREE.Color('#8e877b'), steel = new THREE.Color('#4b4846'), wood = new THREE.Color('#7a5a3a');
-    P.bridge.count = 0;
+    P.bridge.count = 0; P.deco.count = 0; P.deco.over = 0; P.lamp.count = 0; P.lamp.over = 0;
+    const walk = new THREE.Color('#b9b1a1'), verge = new THREE.Color('#a3895f');
     flatMesh('road', roadMat, (q, quad4) => {
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         const i = y * N + x, onWater = G.t[i] === V.T_WATER, over = !onWater && G.t[i] !== V.T_ROCK && G.r[i] && G.rl && G.rl[i];   // ray üstünden üst geçit
@@ -261,6 +282,8 @@ export function createView(canvas, G0) {
           const mw = G.r[i] === 3, gr = G.r[i] === 1 && G.rq ? G.rq[i] || 0 : 0;   // yol sınıfı: toprak, parke, asfalt, bulvar
           cc.set(mw ? '#4f4d4a' : gr === 3 ? '#4a4b4d' : gr === 2 ? '#5d5e60' : onWater || over ? '#b3a68b' : gr === 1 || G.r[i] === 2 ? PAL.roadStone : PAL.roadDirt);
           const L = linksOf(G.r, x, y, G.r[i] >= 2);
+          if (!onWater && !over && !mw) band(q, quad4, W(x), W(y), L, gr === 3 ? 0.5 : gr ? 0.43 : 0.33, 0.009, gr ? walk : verge);
+          if (!onWater && !over && (gr || mw)) streetDeco(x, y, L, gr, mw);
           band(q, quad4, W(x), W(y), L, mw || gr === 3 ? 0.46 : gr === 2 ? 0.34 : 0.29, onWater || over ? DECK + 0.002 : 0.014, cc);
           if (gr === 2) band(q, quad4, W(x), W(y), L, 0.015, 0.018, new THREE.Color('#e8e4da'));
           if (gr === 3) { band(q, quad4, W(x), W(y), L, 0.06, 0.02, new THREE.Color('#6f9a4e')); band(q, quad4, W(x), W(y), L, 0.012, 0.019, new THREE.Color('#e8e4da'), [-0.3, 0.3]); }
@@ -278,7 +301,17 @@ export function createView(canvas, G0) {
         }
       }
     });
-    flush(P.bridge);
+    flush(P.bridge); flush(P.deco); flush(P.lamp);
+  }
+  /* Sokak lambaları (gece yanar) ve bulvar ağaçları */
+  function streetDeco(x, y, L, gr, mw) {
+    const straight = (L[0] && L[2] && !L[1] && !L[3]) ? 1 : (L[1] && L[3] && !L[0] && !L[2]) ? 2 : 0; if (!straight) return;
+    const k = straight === 1 ? y : x, cx = W(x), cz = W(y), sd = (k >> 1) % 2 ? 1 : -1, off = mw || gr === 3 ? 0.47 : 0.4;
+    if (k % 2 === 0) {
+      const px = cx + (straight === 1 ? sd * off : 0), pz = cz + (straight === 2 ? sd * off : 0);
+      put(P.deco, px, 0, pz, 0.022, 0.42, 0.022, 0, '#3b4046'); put(P.lamp, px, 0.4, pz, 0.075, 0.075, 0.075, 0, '#ffe2a0');
+    }
+    if (gr === 3 && k % 2) { put(P.deco, cx, 0, cz, 0.03, 0.16, 0.03, 0, PAL.trunk); put(P.deco, cx, 0.13, cz, 0.17, 0.2, 0.17, 0.6, '#5d9446'); }
   }
   /* Köprü: taş ayaklar, tabla ve korkuluk; demiryolu köprüsü demir kafesli */
   function bridgeTile(x, y, L, kind) {
@@ -325,15 +358,24 @@ export function createView(canvas, G0) {
     }
   }
 
-  const ownMat = new THREE.MeshBasicMaterial({ color: '#1d2326', transparent: true, opacity: 0.32, depthWrite: false });
+  const ownMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false }), edgeMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false });
   function buildOwn() {      // satın alınmamış arazi koyu görünür
     if (!G.own) return;
+    const hy = (i) => G.t[i] === V.T_ROCK ? G.h[i] * 0.5 : G.t[i] === V.T_WATER ? -0.08 : 0;
+    flatMesh('ownedge', edgeMat, (q) => {      // sahip olunan arazinin sınırı: kesik altın çizgi
+      const c = new THREE.Color('#ffe3a0'), own = (x, y) => x >= 0 && y >= 0 && x < N && y < N && G.own[y * N + x];
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        if (!G.own[y * N + x] || G.t[y * N + x] === V.T_ROCK) continue; const x0 = x - N / 2, z0 = y - N / 2, h = 0.03;
+        if (y && !own(x, y - 1)) q(x0 + 0.2, z0 - 0.03, x0 + 0.8, z0 + 0.03, h, c); if (y < N - 1 && !own(x, y + 1)) q(x0 + 0.2, z0 + 0.97, x0 + 0.8, z0 + 1.03, h, c);
+        if (x && !own(x - 1, y)) q(x0 - 0.03, z0 + 0.2, x0 + 0.03, z0 + 0.8, h, c); if (x < N - 1 && !own(x + 1, y)) q(x0 + 0.97, z0 + 0.2, x0 + 1.03, z0 + 0.8, h, c);
+      }
+    }).renderOrder = 4;
     flatMesh('own', ownMat, (q) => {
-      const black = new THREE.Color('#000');
+      const c = new THREE.Color('#20303a');
       for (let i = 0; i < N * N; i++) {
         if (G.own[i]) continue;
-        const x = i % N, y = (i / N) | 0, x0 = x - N / 2, z0 = y - N / 2, h = G.t[i] === V.T_ROCK ? G.h[i] * 0.45 : G.t[i] === V.T_WATER ? -0.1 : 0;
-        q(x0, z0, x0 + 1, z0 + 1, h + 0.04, black);
+        const x = i % N, y = (i / N) | 0, x0 = x - N / 2, z0 = y - N / 2;
+        q(x0, z0, x0 + 1, z0 + 1, hy(i) + 0.04, c);
       }
     }).renderOrder = 4;
   }
@@ -347,6 +389,16 @@ export function createView(canvas, G0) {
         cc.set(PAL.zone[z]);
         const x = i % N, y = (i / N) | 0, x0 = x - N / 2, z0 = y - N / 2;
         q(x0 + 0.04, z0 + 0.04, x0 + 0.96, z0 + 0.96, 0.008, cc);
+      }
+    });
+    // Yapıların altındaki zemin: konakta bahçe taşı, çarşı ve apartmanda döşeme, tesislerde toprak avlu
+    flatMesh('pad', roadMat, (q) => {
+      const pave = new THREE.Color('#b5ad9d'), yard = new THREE.Color('#a48e66'), gard = new THREE.Color('#6f9f48');
+      for (let i = 0; i < N * N; i++) {
+        const z = G.z[i], sv = G.sv[i]; if (!z && !sv || G.t[i] === V.T_WATER || G.t[i] === V.T_ROCK || z === V.Z_FARM || (z && (!G.lv[i] || G.pg[i] < 1))) continue;
+        const x0 = i % N - N / 2, z0 = ((i / N) | 0) - N / 2;
+        if (V.isMultiCode(sv) || sv === V.S_LANDMARK || sv === V.S_GOV) { q(x0, z0, x0 + 1, z0 + 1, 0.006, yard); continue; }
+        const c = z === V.Z_COM || G.lv[i] >= 4 ? pave : z ? gard : yard; q(x0 + 0.02, z0 + 0.02, x0 + 0.98, z0 + 0.98, 0.006, c);
       }
     });
     const ash = new THREE.Color('#3a332c'), wet = new THREE.Color('#3d7fc0');
@@ -387,13 +439,17 @@ export function createView(canvas, G0) {
         const lc = pick(PAL.leaf, r2);
         if (r1 > 0.92 && t !== V.T_ROCK) put(P.tCone, px, base + 0.16 * s, pz, 0.2 * s, 1.05 * s, 0.2 * s, r1 * 6, '#2f6431');
         else if (r3 < 0.62 || t === V.T_ROCK) {
-          put(P.tCone, px, base + 0.13 * s, pz, 0.5 * s, 0.62 * s, 0.5 * s, r1 * 6, lc);
-          put(P.tCone, px, base + 0.48 * s, pz, 0.34 * s, 0.52 * s, 0.34 * s, r2 * 6, lc);
+          put(P.tCone, px, base + 0.08 * s, pz, 0.56 * s, 1.0 * s, 0.56 * s, r1 * 6, lc);
         } else {
-          put(P.tBlob, px, base + 0.16 * s, pz, 0.54 * s, 0.54 * s, 0.54 * s, r1 * 6, lc);
-          put(P.tBlob, px + (r1 - 0.5) * 0.22 * s, base + 0.42 * s, pz + (r2 - 0.5) * 0.22 * s, 0.34 * s, 0.34 * s, 0.34 * s, r2 * 6, pick(PAL.leaf, r1));
+          put(P.tBlob, px, base + 0.14 * s, pz, 0.62 * s, 0.6 * s, 0.62 * s, r1 * 6, lc);
         }
       }
+    }
+    // Haritanın dışındaki seyrek orman (sise karışır)
+    for (let y = -18; y < N + 18; y++) for (let x = -18; x < N + 18; x++) {
+      if (x >= 0 && y >= 0 && x < N && y < N || wet(x, y)) continue;
+      const f = V.fbm(x / 11 + 40, y / 11 + 40, G.seed + 5) > 0.56, r1 = V.hash2(x, y, 51), r2 = V.hash2(y, x, 52); if (r1 > (f ? 0.8 : 0.03)) continue;
+      const s = 0.9 + r2 * 0.6, px = x - N / 2 + r2, pz = y - N / 2 + r1; put(r2 < 0.55 ? P.tCone : P.tBlob, px, r2 < 0.55 ? 0.05 : 0.12, pz, (r2 < 0.55 ? 0.6 : 0.66) * s, (r2 < 0.55 ? 1.15 : 0.62) * s, (r2 < 0.55 ? 0.6 : 0.66) * s, r1 * 6, pick(PAL.leaf, r1 * 7 % 1));
     }
     for (const k of ['tCone', 'tBlob', 'tTrunk']) flush(P[k]);
   }
@@ -577,6 +633,7 @@ export function createView(canvas, G0) {
       }
     }
     for (const m of G.multi || []) drawMulti(m);
+    findStacks();
     for (const k of ['box', 'roof', 'cyl', 'cone', 'pyr', 'blob']) flush(P[k]);
   }
 
@@ -977,7 +1034,7 @@ export function createView(canvas, G0) {
   let agents = [], agentEra = '';
   function roadTiles() { const r = []; for (let i = 0; i < N * N; i++) if (G.r[i]) r.push(i); return r; }
   function syncAgents() {
-    const T0 = V.totals(G), want = Math.min(140, Math.floor(3 + T0.P / 10)), tramOn = !!V.cache(G).cnt.tram, busOn = !!V.cache(G).cnt.bus, carOn = T0.yr >= 1908;
+    const T0 = V.totals(G), want = Math.min(170, Math.floor(3 + T0.P / 10)), tramOn = !!V.cache(G).cnt.tram, busOn = !!V.cache(G).cnt.bus, carOn = T0.yr >= 1908;
     if (agentEra !== tramOn + '|' + carOn + '|' + busOn) { agentEra = tramOn + '|' + carOn + '|' + busOn; agents = []; }
     const roads = roadTiles();
     if (!roads.length) { agents = []; return; }
@@ -1005,10 +1062,12 @@ export function createView(canvas, G0) {
       const dx = bx - ax, dz = bz - az, x = ax + dx * g.t + dz * 0.13 * g.side, z = az + dz * g.t - dx * 0.13 * g.side;
       const wa = elevated(g.a), wb = elevated(g.b), onB = wa && wb ? DECK + 0.005 : wa || wb ? 0.015 + (DECK - 0.01) * (wa ? 1 - g.t : g.t) : 0.015;
       const rot = Math.atan2(dx, dz);
-      if (g.bus) put(P.agent, x, onB, z, 0.13, 0.16, 0.4, rot, '#2e6fb0');
-      else if (g.tram) put(P.agent, x, onB, z, 0.13, 0.17, 0.42, rot, '#c9a227');
-      else if (g.cart) put(P.agent, x, onB, z, g.car ? 0.11 : 0.12, 0.1, g.car ? 0.24 : 0.2, rot, g.car ? '#22262b' : g.col);
-      else put(P.agent, x, onB, z, 0.045, 0.12, 0.045, rot, g.col);
+      const fx = Math.sin(rot), fz = Math.cos(rot), A = (f, y0, w, h, l, c) => put(P.agent, x + fx * f, onB + y0, z + fz * f, w, h, l, rot, c);
+      if (g.bus) { A(0, 0.03, 0.14, 0.15, 0.42, '#2f74b8'); A(0, 0.1, 0.145, 0.05, 0.39, '#1d2b38'); A(0, 0.18, 0.12, 0.012, 0.38, '#e9eef0'); }
+      else if (g.tram) { A(0, 0.03, 0.14, 0.15, 0.46, '#b8342a'); A(0, 0.1, 0.145, 0.05, 0.42, '#f3e3b8'); A(0, 0.18, 0.1, 0.02, 0.4, '#e9e2d0'); }
+      else if (g.car) { A(0, 0.02, 0.12, 0.05, 0.26, g.paint || (g.paint = pick(['#c23b2e', '#e8e6df', '#2b2f35', '#3a6ea5', '#d9b24a', '#5b7a5a', '#8d959c'], Math.random()))); A(-0.015, 0.065, 0.1, 0.045, 0.14, '#27323c'); A(0.128, 0.03, 0.09, 0.02, 0.008, '#fff3c4'); }
+      else if (g.cart) { A(-0.05, 0.04, 0.12, 0.07, 0.18, g.col); A(-0.05, 0.1, 0.09, 0.04, 0.13, '#c9a86a'); A(0.13, 0.03, 0.05, 0.08, 0.13, '#6b4a34'); A(0.2, 0.08, 0.035, 0.05, 0.05, '#5a3d2a'); }
+      else { A(0, 0, 0.045, 0.085, 0.035, g.col); A(0, 0.085, 0.036, 0.036, 0.036, '#e2b48c'); }
     }
     flush(P.agent);
   }
@@ -1069,7 +1128,7 @@ export function createView(canvas, G0) {
 
   /* ---------- kamera ---------- */
   const cam = { tx: 0, tz: 0, dist: 30, yaw: 0.65 };
-  function pitch() { return 0.62 + Math.min(1, Math.max(0, (cam.dist - 6) / 60)) * 0.42; }
+  function pitch() { return 0.56 + Math.min(1, Math.max(0, (cam.dist - 6) / 60)) * 0.46; }
   function placeCamera() {
     const p = pitch(), d = cam.dist;
     cam.tx = Math.max(-N / 2, Math.min(N / 2, cam.tx)); cam.tz = Math.max(-N / 2, Math.min(N / 2, cam.tz));
@@ -1077,6 +1136,7 @@ export function createView(canvas, G0) {
     camera.lookAt(cam.tx, 0, cam.tz);
     // Gölge kamerası görülen alanı izler
     const span = Math.min(42, cam.dist * 0.95 + 6);
+    scene.fog.near = 34 + d * 1.15; scene.fog.far = 100 + d * 1.9;
     sun.position.set(cam.tx + SUN_DIR.x * 60, SUN_DIR.y * 60, cam.tz + SUN_DIR.z * 60);
     sun.target.position.set(cam.tx, 0, cam.tz);
     const sc = sun.shadow.camera; sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span; sc.near = 1; sc.far = 160; sc.updateProjectionMatrix();
@@ -1256,22 +1316,59 @@ export function createView(canvas, G0) {
     if (overlay) buildOverlay();
   }
   function syncBuild() {    // oyuncu bir şey inşa ettiğinde
+    if (coastOf() !== coastSig) { lastTv = G.tv; buildTerrain(); }
     buildRoads(); buildTrees(); buildBuildings(); buildFlats(); buildOverlay(); syncAgents(); syncTrain(); syncBoats(); buildOwn();
     buildGov();
   }
-  let clock = 0;
+  let slowT = 0, slowN = 0, clock = 0, tod = 0.3, dayCycle = true, todFix = null;
+  /* Gün: 5 dakikada bir tur. Işık sabah ve akşam altın rengi, gece mavi; gece pencereler ve lambalar yanar.
+     Mevsim oyunun ayına göre: sonbaharda yapraklar sararır, kışın kar tutar. */
+  const cDay = C('#ffe6bd'), cLow = C('#ffb066'), cMoon = C('#8fb0e6'), fDay = C('#b9cdb4'), fLow = C('#d8b492'), fNight = C('#33475f'), hDay = C('#cfe4ff'), hNight = C('#86a5d6'), gDay = C('#8f7d58'), gNight = C('#434d63');
+  function sky3(dt) {
+    if (dayCycle && todFix == null) tod = (tod + dt / 300) % 1;
+    const t = todFix != null ? todFix : dayCycle ? tod : 0.3, h = Math.sin((t < 0.68 ? t / 0.68 : 0) * Math.PI);      // 0-0.68 gündüz, kalanı gece
+    const day = Math.min(1, h * 3.2), night = 1 - day, low = Math.max(0, 1 - h * 1.7) * day;
+    LK.uTime.value = clock; LK.uNight.value = night;
+    const d = V.dateOf(G), mo = d.month + d.day / 30; let sn = mo < 2 ? 1 - Math.max(0, mo - 1.2) / 0.8 : mo > 11.2 ? (mo - 11.2) / 0.8 : 0; if (G.day < 120) sn = 0;      // yeni şehir baharla açılır
+    LK.uSnow.value += ((sn * 0.85) - LK.uSnow.value) * Math.min(1, dt * 0.8); LK.uAutumn.value += ((mo > 8.6 && mo < 11.8 ? 1 : 0) - LK.uAutumn.value) * Math.min(1, dt * 0.5);
+    sun.color.copy(cDay).lerp(cLow, low).lerp(cMoon, night); sun.intensity = 3.4 * day * (1 - low * 0.25) + 1.7 * night;
+    sun.intensity *= 1 - LK.uSnow.value * 0.28;
+    hemi.color.copy(hDay).lerp(hNight, night); hemi.groundColor.copy(gDay).lerp(gNight, night); hemi.intensity = 1.5 + night * 0.7;
+    scene.fog.color.copy(fDay).lerp(fLow, low * 0.7).lerp(fNight, night); scene.background.copy(scene.fog.color);
+  }
+  /* Bacalar: çalışan tesislerin üstünden yükselen duman (kameraya yakın olanlar) */
+  let stacks = [];
+  function findStacks() {
+    stacks = []; const add = (x, y, h, k) => stacks.push({ x: x - N / 2, z: y - N / 2, h, k }), c = V.cache(G);
+    for (let i = 0; i < N * N; i++) {
+      const sv = G.sv[i], x = i % N, y = (i / N) | 0; if (!sv) { if (G.z[i] === V.Z_RES && G.lv[i] >= 2 && G.lv[i] <= 3 && G.pg[i] >= 1 && V.hash2(x, y, 61) < 0.12) add(x + 0.6, y + 0.45, 1.05, 0.45); continue; }
+      if ((sv === V.S_DOKUM || sv === V.S_COAL) && c.served[i]) add(x + 0.6, y + 0.4, 1.25, 1);
+    }
+    for (const m of G.multi || []) if (m.k === V.S_FACTORY || m.k === V.S_POWER || m.k === V.S_CEMENT) { add(m.x + 0.5, m.y + 0.6, 1.7, 1.5); add(m.x + 1.3, m.y + 0.6, 1.7, 1.5); } else if (m.k === V.S_NUCLEAR) add(m.x + 0.55, m.y + 0.6, 1.5, 3);
+  }
+  function stepSmoke() {
+    const p = P.smoke; p.count = 0; if (cam.dist > 46) { flush(p); return; }
+    const R2 = (cam.dist * 0.9 + 6) ** 2; let n = 0;
+    for (const s of stacks) {
+      if ((s.x - cam.tx) ** 2 + (s.z - cam.tz) ** 2 > R2 || n >= 90) continue; n++;
+      for (let q = 0; q < 4; q++) { const u = (clock * 0.16 + q / 4 + s.x * 0.37) % 1, w = (0.1 + u * 0.3) * (0.6 + s.k * 0.4), f = Math.sin(Math.min(1, u * 5) * 1.57) * (1 - u); put(p, s.x + u * u * 0.7 + Math.sin(u * 7 + s.z) * 0.04, s.h + u * 1.2 * (0.6 + s.k * 0.3), s.z + u * 0.25, w * (0.3 + f), w * (0.3 + f) * 0.8, w * (0.3 + f), u * 4, s.k > 2 ? '#ffffff' : s.k >= 1 ? '#a29c94' : '#d9d5cc'); }
+    }
+    flush(p);
+  }
   function frame(dt, running) {
     clock += dt;
     if (running) { stepAgents(dt * running); stepTrain(dt * running); stepBoats(dt * running); }
     if (govGroup) govGroup.traverse(o => { if (o.userData.flag) o.rotation.y = Math.sin(clock * 2.2) * 0.25; });
-    water && (water.material.opacity = 0.8 + Math.sin(clock * 0.9) * 0.04);
+    // Zayıf telefon: kareler yavaşsa çözünürlük kademeli düşer (kendiliğinden, bir daha yükselmez)
+    if (document.visibilityState === 'visible') { slowT += dt; if (++slowN >= 90) { const pr = renderer.getPixelRatio(); if (slowT / slowN > 0.036 && pr > 1) { renderer.setPixelRatio(Math.max(1, pr - 0.25)); resize(); } slowT = slowN = 0; } }
+    sky3(dt); stepSmoke(dt);
     renderer.render(scene, camera);
   }
-  function setGame(g) { G = g; N = G.N; syncAll(); cam.tx = 0; cam.tz = 0; placeCamera(); }
+  function setGame(g) { G = g; N = G.N; agents = []; syncAll(); stepAgents(0); cam.tx = 0; cam.tz = 0; placeCamera(); }
 
   resize(); syncAll(); placeCamera();
   return { setGame, syncAll, syncDay, syncBuild, frame, resize, tileAt, screenOf, pan, zoomAt, rotate, focus, setPreview, setOverlay, select, cam, renderer,
-    get overlay() { return overlay; }, get trainCount() { return trains.length; }, tickTrains: stepTrain, trainInfo: () => trains.map(t => ({ s: +t.s.toFixed(1), len: t.len, dir: t.dir, wait: +t.wait.toFixed(1), kind: t.kind, dest: t.dest, at: t.at })), placeCamera };
+    get overlay() { return overlay; }, setCycle: (v) => { dayCycle = v; }, setTime: (t) => { todFix = t; }, settle: () => { sky3(9); }, scene, camera, sunrise: () => { todFix = null; tod = 0.14; }, get trainCount() { return trains.length; }, tickTrains: stepTrain, trainInfo: () => trains.map(t => ({ s: +t.s.toFixed(1), len: t.len, dir: t.dir, wait: +t.wait.toFixed(1), kind: t.kind, dest: t.dest, at: t.at })), placeCamera };
 }
 
 /* Üçgen prizma çatı: x -0.5..0.5, y 0..1 (sırt), z -0.5..0.5 */
@@ -1293,4 +1390,120 @@ function makeFieldTexture() {
   for (let k = 0; k < 64; k += 8) { x.fillStyle = 'rgba(60,40,20,0.28)'; x.fillRect(0, k, 64, 3); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
+}
+
+/* ---------- görünüm: gölgelendirici ekleri ---------- */
+function lookUniforms() { return { uTime: { value: 0 }, uNight: { value: 0 }, uSnow: { value: 0 }, uAutumn: { value: 0 } }; }
+const NOISE = `
+uniform float uTime, uNight, uSnow, uAutumn; varying vec3 vWP; varying vec3 vLN; varying vec3 vLP;
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+float cloudAt(vec2 p){ float n = vn(p * .055 + uTime * vec2(.012, .007)) * .65 + vn(p * .13 - uTime * vec2(.01, .004)) * .35; return mix(1., .74, smoothstep(.52, .74, n)); }
+`;
+/* Lambert malzemeye doku, köşe koyulaşması, cam, kar, sonbahar ve bulut gölgesi ekler. Ek çizim maliyeti yok denecek kadar azdır. */
+function dress(mat, U, kind) {
+  mat.customProgramCacheKey = () => 'vali-' + kind + (mat.flatShading ? 'f' : 's') + (mat.map ? 'm' : '');
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vLN; varying vec3 vLP; uniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLP = position; vec4 wp_ = vec4(position, 1.);
+        #ifdef USE_INSTANCING
+          vec3 sc_ = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+          vLP = position * sc_; vLN = normalize(mat3(instanceMatrix) * (normal / sc_)); wp_ = instanceMatrix * wp_;
+          ${kind === 'leaf' || kind === 'fir' ? 'float sw_ = sin(uTime * 1.3 + wp_.x * 1.7 + wp_.z * 1.1) * .018 * position.y; transformed.x += sw_ / sc_.x; transformed.z += sw_ * .6 / sc_.z;' : ''}
+        #else
+          vLN = normal;
+        #endif
+        vWP = wp_.xyz;`);
+    const F = {
+      build: `
+        float wall = 1. - step(.5, abs(vLN.y)); vec2 wuv = vec2(abs(vLN.x) > abs(vLN.z) ? vWP.z : vWP.x, vWP.y);
+        float dist_ = length(vViewPosition), near_ = 1. - smoothstep(14., 34., dist_);
+        float gr_ = diffuseColor.b / max(diffuseColor.r, .004); float glass = wall * step(2.15, gr_) * step(gr_, 6.);
+        diffuseColor.rgb *= 1. + (vn(wuv * vec2(9., 14.)) - .5) * .16 * wall * near_ * (1. - glass);
+        diffuseColor.rgb *= 1. - .1 * wall * near_ * (1. - glass) * step(.82, fract(vWP.y * 15.));
+        if (glass > .5) {
+          vec2 c_ = vec2(wuv.x * 7.2, wuv.y * 3.03), id = floor(c_), f_ = fract(c_); float rr = h21(id + 7.);
+          float frame_ = smoothstep(.1, .16, f_.x) * smoothstep(.98, .9, f_.x);
+          vec3 v_ = normalize(vViewPosition); float fr = pow(1. - abs(dot(v_, normalize(normal))), 2.);
+          diffuseColor.rgb = mix(vec3(.62, .58, .5), diffuseColor.rgb * (.55 + rr * .55) + vec3(.34, .46, .56) * (fr * .7 + .12 * vn(wuv * 3.)), mix(1., frame_, near_));
+          float on_ = step(.46, h21(id + floor(uTime * .02 + rr * 9.) * .01)) * uNight;
+          glow_ += mix(vec3(1., .68, .3), vec3(1., .86, .62), rr) * on_ * mix(.6, frame_, near_) * 1.1; diffuseColor.rgb *= 1. - on_ * .6;
+        }
+        glow_ += vec3(1., .66, .28) * step(.8, diffuseColor.r) * step(diffuseColor.b, .3) * step(.55, diffuseColor.g) * uNight * wall;
+        diffuseColor.rgb *= mix(.58, 1., smoothstep(-.02, .42, vWP.y + (1. - wall) * .5));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .93, .97), smoothstep(.6, .9, vLN.y) * uSnow * .95);`,
+      roof: `
+        float dist_ = length(vViewPosition), near_ = 1. - smoothstep(12., 30., dist_); float slope = step(.2, vLN.y) * step(vLN.y, .98);
+        float along = abs(vLN.x) > abs(vLN.z) ? vWP.z : vWP.x; float row = vWP.y * 26.; float t1 = fract(row), t2 = fract(along * 17. + floor(row) * .5);
+        diffuseColor.rgb *= mix(1., (.74 + .3 * t1) * (.9 + .14 * smoothstep(0., .3, t2) * smoothstep(1., .7, t2)) + (h21(vec2(floor(along * 17. + floor(row) * .5), floor(row))) - .5) * .22, slope * near_);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92, .95, .99), smoothstep(.3, .6, vLN.y) * uSnow * (.72 + .28 * vn(vWP.xz * 3.)));`,
+      leaf: `
+        float aut = uAutumn * step(.25, h21(floor(vWP.xz * .9))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.62, .27, .05), vec3(.72, .48, .08), h21(floor(vWP.xz * 1.3))), aut * .85);
+        diffuseColor.rgb *= .5 + .75 * smoothstep(-.3, 1., vLP.y * 1.9) + (vn(vWP.xz * 14. + vWP.y * 9.) - .5) * .34;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .94, .98), smoothstep(.35, .9, vLN.y) * uSnow * .85);`,
+      fir: `
+        diffuseColor.rgb *= vec3(.82, .95, .9) * (.5 + .8 * smoothstep(0., 1.1, vLP.y)) + (vn(vWP.xz * 16. + vWP.y * 11.) - .5) * .25;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .94, .98), smoothstep(.25, .7, vLN.y) * uSnow * .85);`,
+      ground: `
+        float dist_ = length(vViewPosition), near_ = 1. - smoothstep(16., 44., dist_); float flat_ = smoothstep(.75, .97, vLN.y); float green = step(diffuseColor.r, diffuseColor.g * .98);
+        float n1 = vn(vWP.xz * 1.3), n2 = vn(vWP.xz * 5.5), n3 = vn(vWP.xz * 26.), n4 = vn(vWP.xz * vec2(60., 38.));
+        diffuseColor.rgb *= 1. + (n1 - .5) * .2 + (n2 - .5) * .16 + ((n3 - .5) * .26 + (n4 - .5) * .22) * near_;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.12, .7), green * smoothstep(.55, .85, vn(vWP.xz * .35 + 9.)) * .55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .95, .7), green * near_ * step(.965, h21(floor(vWP.xz * 17.))) * step(.6, vn(vWP.xz * .8 + 3.)) * .5 * (1. - uAutumn));
+        diffuseColor.rgb *= 1. - (1. - flat_) * (.16 * step(.5, fract(vWP.y * 5. + n2 * .7)) + .1 * n3);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.25, .98, .62), uAutumn * green * .5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .96), smoothstep(.5, .85, vLN.y) * uSnow * smoothstep(.12, .42, n1 * .6 + n2 * .4 + uSnow * .3) * step(-.1, vWP.y));`,
+      road: `
+        float near_ = 1. - smoothstep(12., 32., length(vViewPosition)); float n2 = vn(vWP.xz * 4.), n3 = vn(vWP.xz * 34.);
+        diffuseColor.rgb *= .96 + (n2 - .5) * .18 + (n3 - .5) * .24 * near_;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9), uSnow * .45 * smoothstep(.35, .7, n2));`,
+      field: `diffuseColor.rgb *= .93 + (vn(vWP.xz * 7.) - .5) * .3; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .96), uSnow * .75);`,
+      plain: `diffuseColor.rgb *= .8 + .2 * smoothstep(0., .2, vWP.y);`,
+      lamp: `glow_ += vec3(1.6, 1.05, .45) * uNight;`,
+    }[kind] || '';
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nvec3 glow_ = vec3(0.); {' + F + '\n diffuseColor.rgb *= mix(cloudAt(vWP.xz), 1., uNight); } totalEmissiveRadiance += glow_;');
+  };
+  return mat;
+}
+/* Su: dalga normalleri, kıyıda sığ renk ve köpük, göğün yansıması */
+function waterMaterial(U) {
+  const m = new THREE.MeshPhongMaterial({ color: '#2f7fa6', transparent: true, opacity: 0.94, shininess: 140, specular: '#fff2d8' });
+  m.customProgramCacheKey = () => 'vali-water';
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float shore; varying float vS; varying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS = shore; vWP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vS;\n' + NOISE.replace('varying vec3 vLN; varying vec3 vLP;', ''))
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float t_ = uTime; vec2 q_ = vWP.xz; float far_ = 1. - smoothstep(20., 70., length(vViewPosition));
+        #define WH(p) (vn((p) * 2.1 + vec2(t_ * .35, t_ * .2)) + .55 * vn((p) * 5.3 - vec2(t_ * .5, -t_ * .3)))
+        float e_ = .08, w0 = WH(q_), w1 = WH(q_ + vec2(e_, 0.)), w2 = WH(q_ + vec2(0., e_));
+        vec3 wn = normalize(vec3((w0 - w1) * (.5 + far_), 1., (w0 - w2) * (.5 + far_))); normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float w_ = vn(vWP.xz * 3. + uTime * .3); float s_ = clamp(vS + (w_ - .5) * .22, 0., 1.);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (.82 + .25 * vn(vWP.xz * .4)), vec3(.2, .56, .56), smoothstep(.12, .85, s_));
+        float foam = smoothstep(.86, .97, s_ + sin(uTime * .9 + vWP.x * .7 + vWP.z * .5) * .035); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .97, .96), foam * .8);
+        vec3 vd = normalize(vViewPosition); float fr = pow(1. - clamp(dot(vd, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)), 0., 1.), 3.);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.66, .82, .92), vec3(.1, .16, .28), uNight), fr * .75); diffuseColor.a = mix(.95, .72, smoothstep(.45, .95, s_));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .88, .94), uSnow * .35 * smoothstep(.4, .9, s_)); diffuseColor.rgb *= mix(cloudAt(vWP.xz), 1., uNight);`);
+  };
+  return m;
+}
+function smokePool(world, g) {
+  const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.34, depthWrite: false }), 400);
+  m.count = 0; m.over = 0; m.frustumCulled = false; m.renderOrder = 6; world.add(m); return m;
+}
+/* Yapraklı ağaç: pürüzlü yuvarlak taç; çam: üç katlı koni */
+function leafyGeometry() {
+  const g = new THREE.IcosahedronGeometry(0.5, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.86 + 0.24 * Math.abs(Math.sin(x * 9.1 + y * 5.3) * Math.cos(z * 8.3 + y * 3.1)); p.setXYZ(i, x * k, y * k * 0.95, z * k); }
+  g.translate(0, 0.46, 0); const n = []; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) - 0.35, p.getZ(i)).normalize(); n.push(v.x, v.y, v.z); }
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return g;
+}
+function firGeometry() {
+  const parts = [[0.5, 0.46, 0], [0.38, 0.42, 0.26], [0.25, 0.42, 0.58]].map(([r, h, y]) => new THREE.ConeGeometry(r, h, 8, 1, true).translate(0, y + h / 2, 0).toNonIndexed());
+  const pos = [], nor = []; for (const g of parts) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
 }
