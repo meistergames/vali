@@ -45,6 +45,8 @@ const B = {
   depoCap: 1000,                     // her depo her kaynaktan bu kadar fazla tutar
   dumpCap: 2500,                      // bir çöp alanının hizmet ettiği kişi
   resCap: [0, 6, 14, 28, 56, 110, 220],            // konut seviyesine göre kişi
+  /* Tarım yöntemi (kare başına, G.up): bonus değirmeninkiyle toplanır; up aylık gider; cost bir önceki yöntemden geçiş, suya yakınsa sulama yarı fiyat */
+  farmTech: [null, { name: 'Geleneksel tarım', bonus: 0, cost: 0, up: 0, year: 0 }, { name: 'Sulama', bonus: 0.5, cost: 40, up: 0.3, year: 0 }, { name: 'Gübre ve makine', bonus: 1.2, cost: 110, up: 0.8, year: 1900 }, { name: 'Modern tarım', bonus: 2.5, cost: 320, up: 2, year: 1960 }],
   farmJobs: [0, 6, 11],              // tarla seviyesine göre çiftçi aile
   comJobs: [0, 7, 16, 30, 60, 110, 220],           // ticaret seviyesine göre işçi aile
   govJobs: 12,
@@ -714,11 +716,14 @@ function resourceFactor(G, i, need) {
   return k ? Math.min(1, 0.6 + k * 0.2) : 0;
 }
 
+/* Bir çiftçi ailesinin bu karede aylık ürünü: toprak, değirmen ve tarım yöntemi */
+function farmYield(G, c, i) { return B.foodPerFarmer * (G.map === 'flat' ? 1.2 : G.map === 'mount' ? 0.9 : 1) * (1 + (c.mill[i] ? B.millBoost : 0) + farmTechOf(G, i).bonus); }      // ovada toprak verimli, dağda zayıf
+function farmTechOf(G, i) { return B.farmTech[Math.min(4, (G.up && G.up[i]) || 1)]; }
+
 /* Toplamlar her gün yeniden sayılır (4096 kare, ucuz) */
 function totals(G) {
   const c = cache(G), n = G.N * G.N;
-  const soil = G.map === 'flat' ? 1.2 : G.map === 'mount' ? 0.9 : 1;      // ovada toprak verimli, dağda zayıf
-  let vSlots = 0, P = 0, cap = 0, farmJobs = 0, farmFood = 0, comJobs = 0, building = 0, cov = { water: 0, police: 0, school: 0, clinic: 0, square: 0, dirt: 0, fire: 0, fun: 0, transit: 0 };
+  let vSlots = 0, P = 0, cap = 0, farmJobs = 0, farmFood = 0, farmUp = 0, comJobs = 0, building = 0, cov = { water: 0, police: 0, school: 0, clinic: 0, square: 0, dirt: 0, fire: 0, fun: 0, transit: 0 };
   for (let i = 0; i < n; i++) {
     const z = G.z[i]; if (!z) continue;
     if (G.pg[i] < 1 && G.lv[i] > 0) { building++; }
@@ -728,7 +733,7 @@ function totals(G) {
       if (done >= 3 && (c.square[i] || c.fun[i]) && !c.dirt[i]) vSlots += B.resCap[done] * 0.2;      // varlıklılar için uygun konak ve apartmanlar
       if (p) for (const k in cov) if (c[k][i]) cov[k] += p;
     }
-    else if (z === Z_FARM) { const j = B.farmJobs[Math.max(0, done)]; farmJobs += j; farmFood += j * B.foodPerFarmer * soil * (c.mill[i] ? 1 + B.millBoost : 1); }
+    else if (z === Z_FARM) { const j = B.farmJobs[Math.max(0, done)]; farmJobs += j; farmFood += j * farmYield(G, c, i); farmUp += farmTechOf(G, i).up; }
     else if (z === Z_COM) comJobs += B.comJobs[Math.max(0, done)];
   }
   comJobs += ((c.act || {}).avm || 0) * SVD.avm.com;
@@ -755,7 +760,7 @@ function totals(G) {
   const dFarm = Math.ceil(((P + want) * B.foodPerPerson + army - fish + reg * 0.6 * B.foodPerFarmer) / yieldPP) - farmJobs;
   const dCom = P >= 20 ? Math.round((P + want) * B.comShare + reg * 0.4) - comJobs : -1;
   for (const k in cov) cov[k] = P ? cov[k] / P : 0;
-  return { yr, pcap, puse, power, waste, P, cap, free, farmJobs, yieldPP, army, fish, comJobs, govJobs, svcJobs, workJobs, jobs, vac, un, vacAll, unAll, want, dRes, dFarm, dCom, building, cov, watered: cov.water * P, reg, outside: c.outside };
+  return { yr, pcap, puse, power, waste, P, cap, free, farmJobs, farmUp, yieldPP, army, fish, comJobs, govJobs, svcJobs, workJobs, jobs, vac, un, vacAll, unAll, want, dRes, dFarm, dCom, building, cov, watered: cov.water * P, reg, outside: c.outside };
 }
 
 function avgHap(G) { let P = 0, s = 0; for (const g of GRP) { const n = G.grp[g] || 0; P += n; s += n * (G.hap[g] == null ? 60 : G.hap[g]); } return P ? s / P : 60; }
@@ -949,7 +954,7 @@ function apply(G, tool, cells) {
 /* Bölgeyi ve üzerindeki binayı kaldırır; sakinler şehirden ayrılır */
 function clearTile(G, i) {
   if (G.pop[i]) evict(G, G.pop[i], i);
-  G.z[i] = 0; G.lv[i] = 0; G.pg[i] = 0; G.pop[i] = 0;
+  G.z[i] = 0; G.lv[i] = 0; G.pg[i] = 0; G.pop[i] = 0; if (G.up) delete G.up[i];
 }
 function evict(G, k, i) {
   // Giden kişiler gruplardan düşülür (gruplar şehir geneli sayılır, evler kişi sayısı tutar)
@@ -1196,6 +1201,7 @@ function monthEnd(G) {
     bridges: c.bridges * B.upkeep.bridge,
     gov: G.gov ? B.upkeep.gov : 0,
     services: svcUp,
+    farm: T.farmUp,
     city: P * B.cityCost * ramp(P, 600, 20000) * (1 + 0.8 * ramp(T.yr, 1900, 2050)),
     import: impCost,
     loan: G.loan ? Math.min(G.loan.pay, G.loan.bal * (1 + G.loan.rate / 12)) : 0,
@@ -1360,6 +1366,21 @@ function bulkRoad(G, run) {
   const q = quote(G, 'roadup', cells), r = { name: B.roadGrade[to].name, cost: q.cost, n: q.ok.length };
   if (run) { if (G.money < q.cost) return { err: 'Hazine yetmiyor.' }; return apply(G, 'roadup', q.ok); }
   return r;
+}
+
+/* Tarlaları bir sonraki yönteme geçir. from verilirse o kareye bitişik, aynı yöntemdeki tarlalar; verilmezse şehirde en geride kalanlar.
+   Para hepsine yetmezse yettiği kadarı (önce ucuz olanlar) */
+function farmUp(G, from, run) {
+  const N = G.N, lvl = (i) => Math.min(4, (G.up && G.up[i]) || 1), farm = (i) => G.z[i] === Z_FARM && G.lv[i] > 0 && (!G.own || G.own[i]); let lv = 9, cells = [];
+  if (from != null) { if (!farm(from)) return null; lv = lvl(from); const seen = new Set([from]); cells = [from]; for (let k = 0; k < cells.length; k++) for (const j of neigh8(G, cells[k])) if (!seen.has(j) && farm(j) && lvl(j) === lv) { seen.add(j); cells.push(j); } }
+  else { for (let i = 0; i < N * N; i++) if (farm(i)) { if (lvl(i) < lv) { lv = lvl(i); cells = []; } if (lvl(i) === lv) cells.push(i); } }
+  const nx = B.farmTech[lv + 1]; if (!cells.length || !nx) return null;
+  if (yearOf(G) < nx.year) return { name: nx.name, year: nx.year, n: 0, total: cells.length, cost: 0 };
+  const wet = (i) => { const x = i % N, y = (i / N) | 0; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (inMap(G, x + a, y + b) && G.t[idx(G, x + a, y + b)] === T_WATER) return true; return false; };
+  const list = cells.map(i => [i, lv === 1 && wet(i) ? nx.cost / 2 : nx.cost]).sort((a, b) => a[1] - b[1]), full = list.reduce((a, q) => a + q[1], 0);
+  let n = 0, cost = 0; while (n < list.length && cost + list[n][1] <= G.money) cost += list[n++][1];
+  if (run && n) { G.money -= cost; G.up = G.up || {}; for (let k = 0; k < n; k++) G.up[list[k][0]] = lv + 1; touch(G); }
+  return { name: nx.name, n, total: list.length, cost, full, bonus: nx.bonus, up: nx.up };
 }
 
 /* ---------- on yıllık görevler ---------- */
@@ -1527,7 +1548,7 @@ function deserialize(s) {
   return G;
 }
 
-const API = { projOf, REQ, bulkRoad, invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
+const API = { farmUp, farmYield, farmTechOf, projOf, REQ, bulkRoad, invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
   S_FOUNTAIN, S_POLICE, S_SCHOOL, S_CLINIC, S_LUMBER, S_QUARRY, S_COAL, S_IRON, S_GOV, S_SQUARE, S_SITE, S_LANDMARK, D_COAL, D_IRON, CODE2KEY, TOOLS,
   newGame, step, quote, apply, totals, cache, touch, avgHap, dateOf, dateText, yearOf, serialize, deserialize, upgradeSave, govTiles, multiAt, neigh4, idx, hash2, fbm,
   resourceFactor, needsText };

@@ -138,3 +138,9 @@ Kod © Mehmet. Three.js © three.js yazarları, MIT lisansı (`vendor/three/LICE
 - Ocak ve madenler, istasyonlar, liman, iskele, su santrali, duraklar, meydanlar, hipodrom, futbol sahası, çiftlik, santraller, turizm yapıları ve on yıllık görevlerin 22 yapısı yeniden modellendi. Şantiyedeki bina taşınan malzemeyle yükselir.
 - Yel değirmeni ve rüzgâr türbini döner (`aM.x` 39-41). İstasyonun peronu raya, limanın vinci suya bakar.
 - Buharlı, dizel, elektrikli ve hızlı tren; yolcu, kapalı ve açık yük vagonu; yelkenli ve 1930'dan sonra yük mavnası.
+
+## Sürüm 0.15: tarım yöntemleri
+- Tarlalar dört yöntemle işlenir (`B.farmTech`, kare başına `G.up`): geleneksel, sulama, gübre ve makine (1900), modern tarım (1960). Verim artışı değirmeninkiyle toplanır, kare başına aylık gideri vardır (bütçede "Tarım").
+- Tarlaya dokununca bitişik tarlalar, Şehir › Üretim sekmesinden bütün şehir yükseltilir; para yetmezse yettiği kadarı.
+- Sulanan tarlada kanal, makineli tarlada traktör, modern tarımda sera görünür.
+- Düzeltme: yükseltilen hayvan çiftliği, santral ve fabrikada panel artık gerçek üretimi, tüketimi ve gideri gösterir.

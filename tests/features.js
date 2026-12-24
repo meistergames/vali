@@ -148,4 +148,9 @@ assert(up.proj, 'taşınan kayıtta görev başlamalı');
   old.gov = { x: o.gov.x, y: o.gov.y - 16 }; old.multi = []; old.entry = { x: 0, y: o.entry.y - 16 }; delete old.railEntry;
   const u = V.deserialize(JSON.stringify(old)); assert(u.N === 96 && u.v === V.VERSION && u.own.filter(Boolean).length === 64 * 64 && u.gov.y === o.gov.y, '64 → 96 taşıma');
   for (let d = 0; d < 40; d++) V.step(u); }
+// Tarım yöntemi: verim, gider ve yıkınca sıfırlanma
+{ const F = V.newGame({ seed: 5, map: 'flat' }), N = F.N, i = 48 * N + 40; F.own.fill(1); F.money = 1e5; const at = [i, i + 1, i + 2, i + N + 1, i + 9]; for (const k of at) { F.t[k] = V.T_GRASS; F.sv[k] = F.r[k] = 0; F.z[k] = 2; F.lv[k] = 2; F.pg[k] = 1; } V.touch(F);
+  const y0 = V.totals(F).yieldPP, u = V.farmUp(F, i); assert(u.total === 4 && u.n === 4, 'bitişik tarlalar'); const m0 = F.money; V.farmUp(F, i, true); assert(m0 - F.money === u.cost && V.totals(F).yieldPP > y0 && Math.abs(V.totals(F).farmUp - 1.2) < 1e-9, 'sulama verimi ve gideri');
+  assert(V.farmUp(F).total === 1, 'kalan tarla'); V.farmUp(F, null, true); assert(V.farmUp(F).year === 1900 && V.farmUp(F, null, true).n === 0, 'gübre 1900 öncesi kapalı'); F.day = 360 * 115; assert(V.farmUp(F, null, true).n === 5 && V.farmUp(F, null, true).n === 5 && V.farmUp(F) === null, 'modern tarıma kadar');
+  F.money = 100; F.up = {}; V.touch(F); const p = V.farmUp(F, null, true); assert(p.n > 0 && p.n < 5 && F.money >= 0, 'para yettiği kadar'); F.money = 1e4; F.gov = { x: 10, y: 48 }; V.apply(F, 'bulldoze', at); assert(!Object.keys(F.up).length, 'yıkınca yöntem sıfırlanır'); }
 console.log('özellik testleri tamam · kömür', Math.round(G.res.komur), '· itibar', G.itibar);

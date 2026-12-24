@@ -448,9 +448,14 @@ export function createView(canvas, G0) {
         if (G.z[i] !== V.Z_FARM || G.lv[i] === 0) continue;
         const x = i % N, y = (i / N) | 0, x0 = x - N / 2, z0 = y - N / 2, r = V.hash2(x, y, 9);
         const ready = G.lv[i] > 1 || G.pg[i] >= 1;
+        const tech = Math.min(4, (G.up && G.up[i]) || 1);
         cc.set(ready ? FIELD[month] : '#8a7550').offsetHSL((r - 0.5) * 0.03, 0, (r - 0.5) * 0.06);
-        q(x0 + 0.03, z0 + 0.03, x0 + 0.97, z0 + 0.97, 0.01, cc, r < 0.5);
+        q(x0 + 0.03, z0 + 0.03, x0 + 0.97, z0 + 0.97, 0.01, tech > 1 && ready ? cc.offsetHSL(0.015 * (tech - 1), 0.05 * (tech - 1), -0.012 * (tech - 1)) : cc, r < 0.5);
       }
+    });
+    flatMesh('canal', roadMat, (q) => {      // sulanan tarlanın kenarında su kanalı
+      const wa = new THREE.Color('#4f9fc4'), wb = new THREE.Color('#a48e66');
+      for (let i = 0; i < N * N; i++) { if (G.z[i] !== V.Z_FARM || !G.lv[i] || !G.up || (G.up[i] || 1) < 2) continue; const x0 = (i % N) - N / 2, z0 = ((i / N) | 0) - N / 2; q(x0 + 0.02, z0 + 0.0, x0 + 0.12, z0 + 1, 0.014, wb); q(x0 + 0.045, z0 + 0.0, x0 + 0.095, z0 + 1, 0.018, wa); }
     });
   }
 
@@ -550,7 +555,10 @@ export function createView(canvas, G0) {
       const rot = facing(i), pg = G.pg[i], building = pg < 1;
       if (z === V.Z_FARM) {
         if (building) { put(P.box, cx + 0.2, 0, cz + 0.2, 0.08, 0.3 * pg + 0.05, 0.08, 0, PAL.timber); continue; }
-        if (lv >= 2) {
+        const tech = Math.min(4, (G.up && G.up[i]) || 1), h3 = V.hash2(y, x, 71);
+        if (tech >= 3 && h3 > 0.72) bmodel('traktor', cx, cz, h3 > 0.86 ? 0 : Math.PI, 1, pick(['#c0392b', '#3f7a3a', '#2e6fb0'], r2), '#fff');
+        if (tech >= 4 && h3 < 0.4) bmodel('sera', cx, cz, 0, 1, '#fff', '#fff');
+        else if (lv >= 2) {
           bmodel('farm', cx, cz, rot, 1, pick(['#a5402f', '#b0563a', '#8f6a4a'], r2), '#5a4a42');
         } else if (r < 0.45) {
           part(P.cone, cx, cz, rot, (r2 - 0.5) * 0.5, 0, (r - 0.5) * 0.5, 0.2, 0.2, 0.2, PAL.hay);
