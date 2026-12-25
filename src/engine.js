@@ -80,7 +80,32 @@ const B = {
     { name: 'Bulvar', year: 1955, cost: 170, cap: 4.6, up: 3.8 },
   ],
   maxTax: 25,
+  /* Kolay başlangıçtan dengeye: ilk 5 yıl hiçbiri yok, 20. yıla kadar yavaşça devreye girer ve şehrin büyüklüğüyle artar (tight).
+     share: aylık fazlanın merkeze giden payı, [az kazanan şehir, kişi başı fazla 'rich' olunca] · price: inşaat fiyatlarına en çok eklenen kat (1 = iki katı) */
+  ease: { from: 5, to: 20, p0: 200, p1: 8000, share: [0.1, 0.7], rich: 0.5, price: 1 },
+  /* Eskime: life yıl sorunsuz; sonraki life × 0,6 yılda çıktı ve kapsam azalır, bakım artar. renew: yenileme bedeli (kuruluş + yükseltme değerinin payı) */
+  wear: { life: 40, late: 0.6, out: 0.35, rad: 0.2, up: 0.3, renew: 0.35 },
+  itibarSlots: [0, 45, 70, 90],      // aynı anda kaç ferman yürürlükte olabilir: her eşik bir tane
 };
+/* Hizmet ömrü (yıl): burada olmayanlar B.wear.life; 0 = eskimez (eserler, set) */
+const LIFE = { fayton: 20, bus: 25, tram: 35, metro: 50, hospital: 45, nuclear: 45, solar: 30, wind: 30, smallsq: 60, square: 60, bigsq: 60, hippo: 60, pier: 30, levee: 0, site: 0, gozcu: 0, kizkule: 0, saray: 0, tapinak: 0 };
+
+/* Fermanlar: valinin şehir geneli kararları. per: kişi başı aylık gider; hap: gruplara memnuniyet etkisi.
+   Etkilerin sayıları burada, uygulandıkları yer has(G, ...) ile aranabilir. */
+const FERMAN = {
+  imar: { name: 'Kâgir yapı nizamnamesi', year: 1850, per: 0, price: 1.1, fire: 0.5, hap: {}, plus: 'Yangın riski yarıya iner', minus: 'İnşaat %10 pahalanır' },
+  tohum: { name: 'Çiftçiye tohum yardımı', year: 1850, farm: 0.12, yield: 1.15, hap: { c: 5 }, plus: 'Tarla ürünü %15 artar, çiftçiler memnun olur', minus: 'Tarlada çalışan kişi başına gider' },
+  bekci: { name: 'Gece bekçileri', year: 1850, per: 0.03, hap: { c: 2, i: 2, e: 5, o: 3, v: 5 }, plus: 'Herkes güvende hisseder, en çok esnaf ve varlıklılar', minus: 'Bekçi maaşları' },
+  pazar: { name: 'Pazar vergisi indirimi', year: 1850, cut: 0.6, reg: 1.5, hap: { e: 8 }, plus: 'Esnaf memnun olur, bölge talebi daha hızlı artar', minus: 'Esnaf ve ticaret vergisi %40 azalır' },
+  luks: { name: 'Lüks vergisi', year: 1850, tax: 1.5, hap: { v: -12, i: 3, c: 2 }, plus: 'Varlıklılardan %50 fazla vergi, işçi ve çiftçi memnun olur', minus: 'Varlıklılar çok kızar' },
+  iskan: { name: 'Göçmenlere iskân desteği', year: 1855, per: 0.05, grow: 1.4, hap: { i: -2 }, plus: 'Boş konut ve iş varken göç %40 hızlanır', minus: 'Kişi başına gider, işçiler rekabetten yakınır' },
+  egitim: { name: 'Zorunlu eğitim', year: 1869, per: 0.04, school: 0.25, rate: 0.24, hap: { o: 5, i: 2, c: -3 }, plus: 'İşsizler iki kat hızlı eğitimli mesleğe geçer', minus: 'Okul giderleri, çiftçiler tarlada el ister' },
+  ulasim: { name: 'Ucuz toplu taşıma', year: 1875, per: 0.06, cov: 'transit', ride: 1.35, hap: { i: 3, o: 2, e: 2 }, plus: 'Hatların çevresinde trafik belirgin azalır', minus: 'Hatlardan yararlanan kişi başına gider' },
+  sanayi: { name: 'Sanayi denetimi', year: 1890, goods: 0.85, dirt: 0.5, hap: { i: 4 }, plus: 'Kirliliğin rahatsızlığı yarıya iner, işçiler memnun olur', minus: 'İmalat geliri %15 azalır' },
+  yesil: { name: 'Yeşil şehir programı', year: 1985, per: 0.08, dirt: 0.5, watt: 0.85, hap: { o: 4, v: 4, i: 1, e: 1 }, plus: 'Elektrik tüketimi %15, kirliliğin rahatsızlığı yarı yarıya azalır', minus: 'Kişi başına gider' },
+};
+const has = (G, k) => !!(G.ferman && G.ferman[k] != null);
+const fv = (G, k, prop) => has(G, k) ? FERMAN[k][prop] : 1;
 
 /* Tekil binalar: maliyet, bakım, kapsama yarıçapı, iş, üretim */
 const SVD = {
@@ -161,6 +186,8 @@ const GW = {
   o: { edu: 1.6, tax: 1.2, square: 1.2, power: 1.3, traffic: 1.2 },
   v: { traffic: 1.5, tax: 1.6, safety: 1.5, square: 1.6, fun: 1.5, dirt: 2.5, edu: 1.2, power: 1.3 },
 };
+/* Komşuluk: aynı mahallede oturan grupların birbirine etkisi (komşu grubun mahalledeki payıyla çarpılır) */
+const NEAR = { c: { c: 3, v: -4 }, i: { i: 2, v: -6 }, e: { v: 5, i: 2 }, o: { v: 4, i: -4 }, v: { i: -14, c: -7, o: 3 } };
 const RADM = [0, 1, 1.35, 1.7];      // hizmet binalarında seviyeye göre etki yarıçapı
 const UPGRADABLE = ['police', 'fire', 'school', 'clinic', 'lyceum', 'hospital', 'tram', 'bus', 'fountain', 'square', 'bigsq', 'pstation', 'mill', 'lumber', 'quarry', 'coal', 'iron', 'ranch', 'power', 'hydro', 'factory', 'dump', 'cement', 'gas', 'metro', 'nuclear', 'recycle', 'tech', 'solar', 'wind', 'vfarm', 'fusion', 'fayton', 'depo', 'atolye', 'marangoz', 'dokum', 'han', 'tiyatro', 'saha', 'sinema', 'sanayi', 'avm', 'lojistik'];
 /* Biten görevlerin anıtları: iş ve işlev */
@@ -268,6 +295,12 @@ function around(G, i, R, fn) {   // yarıçap içindeki kareler (daire)
 }
 const yearOf = (G) => G.startYear + Math.floor(G.day / DAYS_PER_MONTH / 12);
 
+/* 0 = kolay başlangıç, 1 = tam denge */
+function tight(G, P) { const e = B.ease; return ramp((G.day - (G.eco0 || 0)) / 360, e.from, e.to) * Math.sqrt(ramp(P, e.p0, e.p1)); }
+/* İnşaat fiyat düzeyi: her ocakta yenilenir (G.pl). Ekranda görünen ve ödenen her inşaat bedeli priceOf'tan geçer. */
+const priceMul = (G) => (G.pl || 1) * fv(G, 'imar', 'price');
+function priceOf(G, v) { const m = priceMul(G); if (m === 1 || !v) return v; const x = v * m; return x >= 200 ? Math.round(x / 10) * 10 : Math.max(1, Math.round(x)); }
+
 /* ---------- yeni oyun ---------- */
 function newGame(opts) {
   opts = opts || {};
@@ -275,7 +308,7 @@ function newGame(opts) {
   const n = N * N, z = () => new Array(n).fill(0);
   const G = {
     v: VERSION, seed, rs: seed * 7919 + 1, N, map: opts.map || 'river', startYear: opts.year || 1850,
-    day: 0, money: B.startMoney, taxRate: B.taxNeutral,
+    day: 0, eco0: 0, pl: 1, ferman: {}, yb: {}, money: B.startMoney, taxRate: B.taxNeutral,
     t: z(), h: z(), r: z(), rq: z(), z: z(), lv: z(), pg: z(), pop: z(), sv: z(), dep: z(),
     gov: null, multi: [], grp: { c: 0, i: 0, e: 0, o: 0, v: 0 }, hap: { c: 60, i: 60, e: 60, o: 60, v: 60 }, hf: { c: {}, i: {}, e: {}, o: {}, v: {} },
     imm: 0, out: 0, born: 0, reg: B.regStart, food: { prod: 0, cons: 0, net: 0 },
@@ -446,7 +479,7 @@ function payLoan(G) {
 
 function markOwn(G, a) { for (let y = a.y; y < a.y + a.h; y++) for (let x = a.x; x < a.x + a.w; x++) G.own[idx(G, x, y)] = 1; }
 function areaAt(G, i) { const x = i % G.N, y = (i / G.N) | 0; return (G.areas || []).find(a => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h); }
-function landPrice(G) { return Math.round(3000 * Math.pow(1.7, G.bought || 0) / 100) * 100; }
+function landPrice(G) { return Math.round(3000 * priceMul(G) * Math.pow(1.7, G.bought || 0) / 100) * 100; }
 
 /* Eski 64×64 kayıtları 96×96'ya genişletir: şehir batı kenarında ortalanır (y + 16),
    çevresine yeni arazi eklenir: su ve dağ kenardan devam eder, ötesi yeni çayır, orman ve tepeler. */
@@ -475,7 +508,7 @@ function enlarge(G) {
   if (G.entry) G.entry.y += oy;
   if (G.railEntry) G.railEntry.y += oy;
   const shift = (o) => { const r = {}; for (const k in o || {}) { const v = +k; r[((v / oN) | 0) * N + oy * N + (v % oN)] = o[k]; } return r; };
-  G.mark = shift(G.mark); G.up = shift(G.up);
+  G.mark = shift(G.mark); G.up = shift(G.up); G.yb = shift(G.yb);
   // Yeni arazideki kayalara birkaç yatak
   const edge = []; for (let i = 0; i < n; i++) { const x = i % N, y = (i / N) | 0; if ((x >= oN || y < oy || y >= oy + oN) && G.t[i] === T_ROCK && neigh4(G, i).some(k => G.t[k] === T_GRASS || G.t[k] === T_FOREST)) edge.push(i); }
   edge.sort((a, b) => fbm((a % N) / 4, ((a / N) | 0) / 4, s + 7) - fbm((b % N) / 4, ((b / N) | 0) / 4, s + 7));
@@ -548,19 +581,19 @@ function rebuild(G) {
   }
   for (let i = 0; i < n; i++) if (G.rl[i] === 1) c.rails++;
   // Tekil binalar: kapsama, iş, üretim
-  c.upExtra = 0;
+  c.upExtra = 0; c.wear = {}; c.worn = 0;
   c.act = {};      // yola bağlı, çalışan santral, fabrika, durak ve çöp alanları
   const stops = [];
   const unit = (key, i, ok, center) => {
-    const d = SVD[key];
+    const d = SVD[key], wr = wearOf(G, i, key); if (wr) { c.wear[i] = wr; c.worn++; }
     c.cnt[key] = (c.cnt[key] || 0) + 1;
-    if (d.cover && d.radius) around(G, center, Math.round(d.radius * RADM[lvOf(G, i)]), j => { c[d.cover][j] = 1; });
-    const lv = lvOf(G, i), mul = UP.out[lv];
+    if (d.cover && d.radius) around(G, center, Math.round(d.radius * RADM[lvOf(G, i)] * wRad(wr)), j => { c[d.cover][j] = 1; });
+    const lv = lvOf(G, i), mul = UP.out[lv] * wOut(wr);
     if (d.jobs && ok) { const cap = Math.round(d.jobs * UP.jobs[lv]); c[d.edu ? 'eduJobs' : 'svcJobs'] += cap; c.work.push({ i, key, cap, g: d.edu ? 'o' : 'i' }); }
-    if (d.upkeep && lv > 1) c.upExtra += d.upkeep * (lv - 1);
+    if (d.upkeep) c.upExtra += d.upkeep * (lv * wUp(wr) - 1);
     if (d.dirty) around(G, center, d.dirty, j => { c.dirt[j] = 1; });
-    if (d.route && ok) stops.push({ i, key, L: Math.round(d.route * RADM[lv]) });
-    if (key === 'metro') around(G, center, Math.round(d.radius * RADM[lv]), j => { c.metro[j] = 1; });
+    if (d.route && ok) stops.push({ i, key, L: Math.round(d.route * RADM[lv] * wRad(wr)) });
+    if (key === 'metro') around(G, center, Math.round(d.radius * RADM[lv] * wRad(wr)), j => { c.metro[j] = 1; });
     if ((d.year || key === 'ranch') && ok) c.act[key] = (c.act[key] || 0) + mul;
     if (d.out) {
       const f = ok ? resourceFactor(G, i, d.need) : 0;
@@ -619,7 +652,7 @@ function rebuild(G) {
    Hattın iki yanındaki iki kare ulaşım kapsamına girer. Tek başına duran durak işe yaramaz. */
 // Ambar sınırı: temel 600 + her depo (seviyesiyle) 1000
 function stockCap(G, c) { c = c || cache(G); return B.ambar[G.ambarLv || 0] + Math.round(((c.act || {}).depo || 0) * B.depoCap); }
-function ambarNext(G) { const l = (G.ambarLv || 0) + 1; return l < B.ambar.length ? { lv: l, cap: B.ambar[l], cost: Math.round(B.ambar[l] * B.ambarCost) } : null; }
+function ambarNext(G) { const l = (G.ambarLv || 0) + 1; return l < B.ambar.length ? { lv: l, cap: B.ambar[l], cost: priceOf(G, Math.round(B.ambar[l] * B.ambarCost)) } : null; }
 function upgradeAmbar(G) {
   const n = ambarNext(G); if (!n) return { err: 'Ambar en büyük seviyede.' };
   if (G.money < n.cost) return { err: 'Hazine yetmiyor: ' + n.cost.toLocaleString('tr-TR') + ' gerekir.' };
@@ -676,26 +709,26 @@ function traffic(G, c) {
   const N = G.N, n = N * N, M = N + 1, car = 0.25 + 0.75 * ramp(yearOf(G), 1910, 1970), w = B.traffic.win;
   // Büyük şehirde yolculuk uzar: aynı yoldan daha çok kişi geçer (1000 kişide ×1, 10 bin ×1,7, 40 bin ×2,6)
   let pop = 0; for (let i = 0; i < n; i++) pop += G.pop[i];
-  const len = clamp(0.7 + 0.3 * Math.sqrt(pop / 1000), 0.8, 3.2);
+  const ride = fv(G, 'ulasim', 'ride'), len = clamp(0.7 + 0.3 * Math.sqrt(pop / 1000), 0.8, 3.2);
   const ST = new Float64Array(M * M), SR = new Float64Array(M * M);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x; let t = 0, r = 0;
     if (G.r[i] && c.net[i]) r = G.r[i] === 3 ? 6 : G.r[i] === 2 ? 2 : B.roadGrade[(G.rq && G.rq[i]) || 0].cap;
-    if (G.z[i] === Z_RES) t = G.pop[i] * car * len * (1 - (c.metro[i] ? 0.7 : c.transit[i] ? 0.4 : 0));
-    else if (G.z[i] === Z_COM && G.pg[i] >= 1) t = B.comJobs[G.lv[i]] * 0.6 * car * len * (1 - (c.transit[i] ? 0.25 : 0));
+    if (G.z[i] === Z_RES) t = G.pop[i] * car * len * (1 - (c.metro[i] ? Math.min(0.85, 0.7 * ride) : c.transit[i] ? 0.4 * ride : 0));
+    else if (G.z[i] === Z_COM && G.pg[i] >= 1) t = B.comJobs[G.lv[i]] * 0.6 * car * len * (1 - (c.transit[i] ? 0.25 * ride : 0));
     else if (G.sv[i] && SVD[CODE2KEY[G.sv[i]]] && SVD[CODE2KEY[G.sv[i]]].jobs) { const d = SVD[CODE2KEY[G.sv[i]]]; t = d.jobs / ((d.w || 1) * (d.h || 1)) * 0.5 * car * len; }   // fabrika, maden, okul… işe gidenler
     const k = (y + 1) * M + x + 1;
     ST[k] = t + ST[k - 1] + ST[k - M] - ST[k - M - 1]; SR[k] = r + SR[k - 1] + SR[k - M] - SR[k - M - 1];
   }
   const box = (S, x, y) => { const x0 = Math.max(0, x - w), y0 = Math.max(0, y - w), x1 = Math.min(N, x + w + 1), y1 = Math.min(N, y + w + 1); return S[y1 * M + x1] - S[y0 * M + x1] - S[y1 * M + x0] + S[y0 * M + x0]; };
-  const jam = new Float32Array(n); let pen = 0, P = 0, roads = 0, jammed = 0;
+  const jam = new Float32Array(n), jp = new Float32Array(n); let pen = 0, P = 0, roads = 0, jammed = 0;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x, isRoad = G.r[i] && c.net[i]; if (!isRoad && G.z[i] !== Z_RES) continue;
     const g = box(ST, x, y) / (Math.max(1, box(SR, x, y)) * B.traffic.cap);
     if (isRoad) { jam[i] = g; roads++; if (g > 1) jammed++; }
-    if (G.z[i] === Z_RES && G.pop[i]) { P += G.pop[i]; pen += G.pop[i] * clamp((g - 0.8) / 1.2, 0, 1); }
+    if (G.z[i] === Z_RES && G.pop[i]) { jp[i] = clamp((g - 0.8) / 1.2, 0, 1); P += G.pop[i]; pen += G.pop[i] * jp[i]; }
   }
-  c.jam = jam;
+  c.jam = jam; c.jpen = jp;
   return { pen: P ? Math.round(pen / P * 1000) / 1000 : 0, jammed: roads ? Math.round(jammed / roads * 1000) / 1000 : 0 };
 }
 
@@ -717,7 +750,7 @@ function resourceFactor(G, i, need) {
 }
 
 /* Bir çiftçi ailesinin bu karede aylık ürünü: toprak, değirmen ve tarım yöntemi */
-function farmYield(G, c, i) { return B.foodPerFarmer * (G.map === 'flat' ? 1.2 : G.map === 'mount' ? 0.9 : 1) * (1 + (c.mill[i] ? B.millBoost : 0) + farmTechOf(G, i).bonus); }      // ovada toprak verimli, dağda zayıf
+function farmYield(G, c, i) { return B.foodPerFarmer * fv(G, 'tohum', 'yield') * (G.map === 'flat' ? 1.2 : G.map === 'mount' ? 0.9 : 1) * (1 + (c.mill[i] ? B.millBoost : 0) + farmTechOf(G, i).bonus); }      // ovada toprak verimli, dağda zayıf
 function farmTechOf(G, i) { return B.farmTech[Math.min(4, (G.up && G.up[i]) || 1)]; }
 
 /* Toplamlar her gün yeniden sayılır (4096 kare, ucuz) */
@@ -754,7 +787,7 @@ function totals(G) {
   // Elektrik ve çöp (1890 sonrası): şehir geneli kapasite ve tüketim
   const yr = yearOf(G), A = c.act || {};
   const pcap = yr < 1890 ? 0 : (A.power || 0) * B.power.plant * (G.flags.noCoal ? 0.3 : 1) + (A.hydro || 0) * B.power.hydro + (A.lmPower ? B.power.landmark : 0) + (A.lmDam ? 2500 : 0) + (A.gas || 0) * 2000 + (A.nuclear || 0) * 6000 + (A.solar || 0) * 1500 + (A.wind || 0) * 450 + (A.fusion || 0) * 25000 + (A.lmRenew ? 8000 : 0);
-  const puse = yr < 1890 ? 0 : Math.round(P * (ramp(yr, 1890, 1915) + 0.6 * ramp(yr, 1930, 1965) + 0.5 * ramp(yr, 1970, 2005) - 0.3 * ramp(yr, 2020, 2060)) + (A.vfarm || 0) * 80 + (A.tech || 0) * 300 + (A.metro || 0) * 60 + (A.avm || 0) * 200 + (A.sanayi || 0) * 150 + (A.lojistik || 0) * 120 + (A.sinema || 0) * 20 + (A.factory || 0) * B.power.factoryUse + (A.tram || 0) * B.power.tramUse);
+  const puse = yr < 1890 ? 0 : Math.round(fv(G, 'yesil', 'watt') * P * (ramp(yr, 1890, 1915) + 0.6 * ramp(yr, 1930, 1965) + 0.5 * ramp(yr, 1970, 2005) - 0.3 * ramp(yr, 2020, 2060)) + (A.vfarm || 0) * 80 + (A.tech || 0) * 300 + (A.metro || 0) * 60 + (A.avm || 0) * 200 + (A.sanayi || 0) * 150 + (A.lojistik || 0) * 120 + (A.sinema || 0) * 20 + (A.factory || 0) * B.power.factoryUse + (A.tram || 0) * B.power.tramUse);
   const power = puse ? Math.min(1, pcap / puse) : (pcap ? 1 : 0);
   const waste = P ? Math.min(1, ((A.dump || 0) * B.dumpCap + (A.recycle || 0) * 7000) / P) : 1;
   const dFarm = Math.ceil(((P + want) * B.foodPerPerson + army - fish + reg * 0.6 * B.foodPerFarmer) / yieldPP) - farmJobs;
@@ -806,7 +839,7 @@ function quote(G, tool, cells) {
     else if (d && d.needWater && !res.bad.length && edge.filter(k => G.t[k] === T_WATER).length < 2) { res.err = d.name + ' su kıyısına kurulur'; res.bad = res.ok; res.ok = []; }
     else if (d && d.needFarm && !res.bad.length && !edge.some(k => G.z[k] === Z_FARM)) { res.err = d.name + ' bir tarlanın yanına kurulur'; res.bad = res.ok; res.ok = []; }
     else if (res.bad.length) res.err = (tool === 'gov' ? 'Valilik' : d.name) + ` için ${w}×${h} boş arazi gerekir`;
-    else res.cost = tool === 'gov' ? 0 : d.cost;
+    else res.cost = tool === 'gov' ? 0 : priceOf(G, d.cost);
     return res;
   }
   if (!G.gov) { res.err = 'Önce Valilik binasını kur'; res.bad = cells.slice(); return res; }
@@ -849,7 +882,7 @@ function quote(G, tool, cells) {
       const s = G.sv[i];
       if (G.r[i] >= 2 || G.rl[i] === 2 || s === S_GOV || s === S_SITE || s === S_LANDMARK || !(G.r[i] || G.rl[i] || G.z[i] || s)) ok = false; else cost = B.cost.bulldoze;
     } else ok = false;
-    if (ok) { res.ok.push(i); res.cost += cost; } else res.bad.push(i);
+    if (ok) { res.ok.push(i); res.cost += priceOf(G, cost); } else res.bad.push(i);
   }
   if (!res.ok.length && !res.err) res.err = 'Buraya yapılamaz';
   return res;
@@ -888,19 +921,186 @@ function autoRoads(G, x0, y0, x1, y1) {
 /* Hipodromun aylık bilet geliri: şehir ve çevre büyüdükçe artar */
 function hippoIncome(G, c, P) { const h = B.hippo; return c.hippos ? c.hippos * (h.base + Math.sqrt(P) * h.perRoot + (Math.min(G.reg, 1000) + Math.max(0, G.reg - 1000) * 0.25) * h.perReg) : 0; }
 
+/* ---------- mahalleler ----------
+   Harita, sınırları hiç değişmeyen mahallelere bölünür (tohumdan). Gruplar şehir geneli sayılır (G.grp);
+   evlere dağıtım her grubun aradığı yere göre yapılır ve toplamı her zaman G.grp ile aynıdır.
+   G.oc: evde ay başında en kalabalık grup (taşınma ağır olsun diye saklanır), G.qh: mahalle memnuniyeti. */
+const QCELL = 14, QNAMES = ['Çınarlı', 'Pınarbaşı', 'Hisar', 'Söğütlü', 'Taşköprü', 'Gülbahçe', 'Yenimahalle', 'Kavaklı', 'Tepebaşı', 'Ihlamur', 'Bağlar', 'Karşıyaka', 'Değirmenönü', 'Çarşıbaşı', 'Bahçeli', 'Kaleiçi', 'Sarayönü', 'Zeytinli', 'Akpınar', 'Dereboyu', 'Fidanlık', 'Yeşiltepe', 'Kocaçeşme', 'Arasta', 'Kestanelik', 'Menekşe', 'Güneyce', 'Harmanlık', 'Selvili', 'Kuyubaşı', 'Demirkapı', 'Ortaköy', 'Yukarı Mahalle', 'Aşağı Mahalle', 'Çayırlı', 'Narlı', 'Taşlık', 'Cevizli', 'Ağaçlı', 'Kemerönü', 'Bademlik', 'Kuzkaya', 'Güllük', 'Yoncalı', 'Bozkır', 'Kiremitli', 'Sazlık', 'Mimoza', 'Nergis', 'Elmalı', 'Dutluk', 'Turnalı', 'Leylak', 'Çamlık', 'Kızılcık', 'Asmalı', 'Alacalı', 'Karaağaç', 'Uluçınar', 'Sakarlı', 'Kumluk', 'Turgutlu', 'Eskihan', 'Yelkenli'];
+const QMAP = new Map();
+function quarterMap(G) {
+  const key = G.N + ':' + G.seed; let q = QMAP.get(key); if (q) return q;
+  const N = G.N, K = Math.ceil(N / QCELL), pt = []; q = new Uint8Array(N * N);
+  for (let b = 0; b < K; b++) for (let a = 0; a < K; a++) pt.push([(a + 0.2 + 0.6 * hash2(a, b, G.seed + 301)) * QCELL, (b + 0.2 + 0.6 * hash2(b, a, G.seed + 302)) * QCELL]);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let bd = 1e9, bi = 0; const wx = x + (fbm(x / 5, y / 5, G.seed + 303) - 0.5) * 5, wy = y + (fbm(x / 5, y / 5, G.seed + 304) - 0.5) * 5;
+    for (let k = 0; k < pt.length; k++) { const d = (pt[k][0] - wx) ** 2 + (pt[k][1] - wy) ** 2; if (d < bd) { bd = d; bi = k; } }
+    q[y * N + x] = bi;
+  }
+  if (QMAP.size > 6) QMAP.clear(); QMAP.set(key, q); return q;
+}
+const quarterOf = (G, i) => quarterMap(G)[i];
+function quarterName(G, id) { return (G.qn && G.qn[id]) || QNAMES[(id * 23 + (G.seed % 64)) % 64]; }
+const homeHap = (G, i) => { const v = G.qh && G.qh[quarterOf(G, i)]; return v == null ? avgHap(G) : v; };
+
+/* Grupların evlere dağılımı: { c: Int16Array, ... } (kare başına kişi). Aynı gün ve aynı nüfusla bir kez hesaplanır. */
+function living(G, c) {
+  c = c || cache(G);
+  const homes = c.zones[Z_RES].filter(i => G.pop[i] > 0), sig = G.day + ':' + homes.length + ':' + GRP.map(g => G.grp[g]).join();
+  if (c.liv && c.liv.sig === sig) return c.liv;
+  const N = G.N, n = N * N, M = N + 1;
+  if (!c.pull) {      // evin çevresinde (9×9) hangi işler var: 0..1
+    const W = { farm: new Float32Array(n), com: new Float32Array(n), i: new Float32Array(n), o: new Float32Array(n) }, full = { farm: 14, com: 5, i: 30, o: 14 };
+    for (const i of c.zones[Z_FARM]) if (G.lv[i]) W.farm[i] = 1;
+    for (const i of c.zones[Z_COM]) if (G.lv[i]) W.com[i] = G.lv[i];
+    for (const w of c.work) W[w.g][w.i] = w.cap;
+    c.pull = {};
+    for (const k in W) {
+      const S = new Float64Array(M * M), o = c.pull[k] = new Float32Array(n);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const q = (y + 1) * M + x + 1; S[q] = W[k][y * N + x] + S[q - 1] + S[q - M] - S[q - M - 1]; }
+      for (const i of c.zones[Z_RES]) { const x = i % N, y = (i / N) | 0, x0 = Math.max(0, x - 4), y0 = Math.max(0, y - 4), x1 = Math.min(N, x + 5), y1 = Math.min(N, y + 5); o[i] = Math.min(1, (S[y1 * M + x1] - S[y0 * M + x1] - S[y1 * M + x0] + S[y0 * M + x0]) / full[k]); }
+    }
+  }
+  const p = c.pull, want = {
+    v: (i) => 3 * c.square[i] + 2 * c.fun[i] - 6 * c.dirt[i] + (G.lv[i] >= 3 ? 3 : 0) + c.police[i] + c.clinic[i] - 2 * p.farm[i] - 2 * p.i[i],
+    o: (i) => 3 * p.o[i] + 2 * c.school[i] + c.square[i] + c.transit[i] - 3 * c.dirt[i] + (G.lv[i] >= 2 ? 1 : 0),
+    e: (i) => 5 * p.com[i] + c.transit[i] + c.police[i] - c.dirt[i],
+    c: (i) => 6 * p.farm[i] - (G.lv[i] >= 3 ? 2 : 0) - p.com[i],
+  };
+  const left = {}, by = { sig }; for (const i of homes) left[i] = G.pop[i];
+  for (const g of GRP) by[g] = new Int16Array(n);
+  const k9 = { v: 1, o: 2, e: 3, c: 4 };
+  for (const g of ['v', 'o', 'e', 'c']) {
+    let k = G.grp[g] || 0; if (!k) continue;
+    // Aynı gruptan komşular bir arada oturur (yumuşak gürültü), evini değiştirmek istemez (G.oc)
+    const L = homes.filter(i => left[i] > 0).map(i => [want[g](i) + fbm((i % N) / 6, ((i / N) | 0) / 6, G.seed + 400 + k9[g]) * 4 + (G.oc && G.oc[i] === g ? 2.5 : 0), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+    for (const [, i] of L) { if (k <= 0) break; const a = Math.min(k, left[i]); by[g][i] = a; left[i] -= a; k -= a; }
+  }
+  for (const i of homes) by.i[i] = left[i];      // işçiler geri kalan evlerde
+  return (c.liv = by);
+}
+const COVK = ['water', 'police', 'school', 'clinic', 'square', 'dirt', 'fire', 'fun', 'transit'];
+/* Grup × mahalle sayımı: kişi, kapsam payları, trafik */
+function census(G, c) {
+  c = c || cache(G); if (!c.jam) traffic(G, c);
+  const liv = living(G, c); if (c.cen && c.cen.liv === liv) return c.cen;
+  const qm = quarterMap(G), Q = {}, all = {};
+  const blank = () => { const o = { n: 0, pen: 0 }; for (const k of COVK) o[k] = 0; return o; };
+  for (const g of GRP) all[g] = blank();
+  for (const i of c.zones[Z_RES]) {
+    if (!(G.pop[i] > 0)) continue;
+    const id = qm[i], q = Q[id] || (Q[id] = { id, P: 0, sx: 0, sy: 0, homes: 0, g: {} }); q.P += G.pop[i]; q.homes++; q.sx += (i % G.N) * G.pop[i]; q.sy += ((i / G.N) | 0) * G.pop[i];
+    for (const g of GRP) { const n = liv[g][i]; if (!n) continue; for (const o of [all[g], q.g[g] || (q.g[g] = blank())]) { o.n += n; o.pen += n * (c.jpen[i] || 0); for (const k of COVK) if (c[k][i]) o[k] += n; } }
+  }
+  const norm = (o) => { if (o.n) { o.pen /= o.n; for (const k of COVK) o[k] /= o.n; } };
+  // Komşuluk: küçük kasabada herkes iç içedir, etkisi şehir büyüdükçe belirir
+  let P = 0; for (const id in Q) P += Q[id].P; const w = ramp(P, 300, 2000);
+  for (const g of GRP) { norm(all[g]); all[g].near = 0; }
+  for (const id in Q) for (const g in Q[id].g) { const o = Q[id].g[g]; norm(o); o.near = 0; for (const h in NEAR[g]) if (Q[id].g[h]) o.near += NEAR[g][h] * Q[id].g[h].n / Q[id].P * w; all[g].near += o.near * o.n / all[g].n; }
+  return (c.cen = { liv, Q, all });
+}
+/* Bir grubun memnuniyet etkenleri: v = o grubun yaşadığı yerin kapsamları (şehir geneli ya da tek mahalle), E = ayın genel durumu */
+function feel(G, T, c, g, v, E) {
+  const n = G.grp[g] || 0, P = T.P, w = (k) => (GW[g] && GW[g][k]) || 1, unemp = n ? Math.max(0, n - T.jobs[g]) / n : 0, clean = Math.min(fv(G, 'sanayi', 'dirt'), fv(G, 'yesil', 'dirt'));
+  let fer = 0; for (const k in G.ferman || {}) fer += FERMAN[k].hap[g] || 0;
+  return {
+        base: 50,
+        water: Math.round((v.water * 15 - (1 - v.water) * 12) * Math.min(1, P / 120)),
+        jobs: -Math.round(unemp * 45),
+        tax: Math.round((B.taxNeutral - G.taxRate) * (G.taxRate > B.taxNeutral ? 2 : 1.4) * w('tax')),
+        food: -Math.round(E.deficit * (c.outside ? 18 : 45)),
+        market: g === 'e' ? Math.round(E.fill * 10 - 3) : g === 'c' ? (c.outside && E.net > 0 ? 4 : 0) : (T.comJobs > 0 ? 5 : -Math.round(4 * Math.min(1, P / 60))),
+        safety: Math.round((v.police * 5 - (1 - v.police) * 12 * ramp(P, 150, 600)) * w('safety')),
+        health: Math.round(v.clinic * 6 - (1 - v.clinic) * 10 * ramp(P, 250, 900)) + (G.fx.aqueduct ? 3 : 0) + (G.fx.sewer ? 4 : 0),
+        edu: Math.round((v.school * 6 - (1 - v.school) * 8 * ramp(P, 200, 800)) * w('edu')),
+        square: Math.round(v.square * 6 * w('square')) + (G.fx.tower ? 6 : 0) + (G.fx.quay ? 2 : 0),
+        dirt: -Math.round(v.dirt * 10 * clean * w('dirt')),
+        fun: Math.round(v.fun * 6 * w('fun')) + (G.raceUntil > G.day ? B.hippo.raceHap : 0),
+        transit: Math.round(v.transit * 5 * w('transit')),
+        traffic: -Math.round(v.pen * 14 * w('traffic') * ramp(P, 400, 1500)),
+        power: T.yr >= 1890 ? Math.round((T.power * 6 - (1 - T.power) * 10 * ramp(T.yr, 1895, 1910)) * w('power')) : 0,
+        waste: -Math.round((1 - T.waste) * 10 * ramp(T.yr, 1900, 1912)),
+        army: c.cnt.barracks ? 3 : 0,
+        event: G.ev && G.day < G.ev.until ? -G.ev.hit : 0,
+        expect: -Math.round(B.expect.size * Math.sqrt(ramp(P, 200, 9000)) + B.expect.era * ramp(T.yr, 1880, 1990)),
+        debt: -Math.min(15, G.debtM || 0),
+        req: G.bon && G.bon[g] && G.day < G.bon[g].until ? G.bon[g].v : 0,
+        gov: 3 + (G.fx.victory ? 5 : 0) + (G.fx.forest ? 6 : 0) + (G.fx.research ? 2 : 0),
+        near: Math.round(v.near || 0),
+        ferman: fer,
+  };
+}
+/* Mahalle listesi: nüfus, grupların payı, memnuniyet ve en çok eksik olanlar. Ağırlıklı ortalaması şehir memnuniyetini verir. */
+function quarters(G) {
+  const c = cache(G), T = totals(G), S = census(G, c), E = G.env || { deficit: 0, fill: 0, net: 0 }, r = [];
+  const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0), city = {};
+  for (const g of GRP) if (S.all[g].n) city[g] = feel(G, T, c, g, S.all[g], E);
+  for (const id in S.Q) {
+    const q = S.Q[id], f = {}; let hap = 0, top = null; const cov = {};
+    for (const g in q.g) {
+      const o = q.g[g], fq = feel(G, T, c, g, o, E); q.g[g].hap = G.cheat && G.cheat.hap ? 100 : clamp(G.hap[g] + sum(fq) - sum(city[g]), 0, 100);
+      hap += q.g[g].hap * o.n / q.P; if (!top || o.n > q.g[top].n) top = g;
+      for (const k in fq) f[k] = (f[k] || 0) + fq[k] * o.n / q.P; for (const k of COVK) cov[k] = (cov[k] || 0) + o[k] * o.n / q.P;
+    }
+    const lack = Object.keys(f).filter(k => LOCAL.includes(k) && Math.round(f[k]) < 0).sort((a, b) => f[a] - f[b]);
+    r.push({ id: +id, name: quarterName(G, id), P: q.P, homes: q.homes, x: Math.round(q.sx / q.P), y: Math.round(q.sy / q.P), g: q.g, top, hap, f, cov, lack });
+  }
+  return r.sort((a, b) => b.P - a.P);
+}
+const LOCAL = ['water', 'safety', 'health', 'edu', 'traffic', 'dirt', 'near'];      // mahallede değiştirilebilecekler
+/* Ay sonunda: kim nerede oturuyor ve mahalleler ne kadar memnun */
+function settleQuarters(G, T, c) {
+  c.cen = null; c.liv = null;
+  const liv = living(G, c), oc = {}; for (const i of c.zones[Z_RES]) if (G.pop[i] > 0) { let b = 'i'; for (const g of GRP) if (liv[g][i] > liv[b][i]) b = g; oc[i] = b; }
+  G.oc = oc; const L = quarters(G); G.qh = {}; for (const q of L) G.qh[q.id] = Math.round(q.hap);
+  const bad = L.filter(q => q.P >= 150 && q.hap < 35).sort((a, b) => a.hap - b.hap)[0];
+  if (bad && G.day >= (G.unrestAt || 0)) {
+    G.unrestAt = G.day + 24 * DAYS_PER_MONTH; G.itibar = Math.max(0, G.itibar - 1);
+    msg(G, 'unrest', `${bad.name} mahallesinde huzursuzluk var${bad.lack.length ? ': en çok ' + bad.lack.slice(0, 2).map(k => LACK[k]).join(' ve ') + ' yakınılıyor' : ''}. İtibar −1.`);
+  }
+}
+const LACK = { water: 'susuzluktan', safety: 'asayişten', health: 'sağlık hizmetinden', edu: 'okul eksiğinden', traffic: 'trafikten', dirt: 'kirlilikten', near: 'komşuluk gerginliğinden' };
+
+/* ---------- eskime ve yenileme ----------
+   G.yb: binanın ilk karesi → kurulduğu, yükseltildiği ya da yenilendiği gün. wearOf: 0 (sağlam) … 1 (tamamen eski). */
+const lifeOf = (key) => LIFE[key] == null ? B.wear.life : LIFE[key];
+function wearOf(G, i, key) {
+  const L = lifeOf(key), t = G.yb && G.yb[i]; if (!L || t == null) return 0;
+  return clamp(((G.day - t) / 360 - L) / (L * B.wear.late), 0, 1);
+}
+const wOut = (w) => 1 - B.wear.out * w, wRad = (w) => 1 - B.wear.rad * w, wUp = (w) => 1 + B.wear.up * w;
+/* Eskiyen her yapı: [ilk kare, tür, eskime], en eskisi başta */
+function anchors(G) {
+  const r = [], n = G.N * G.N;
+  for (let i = 0; i < n; i++) { const c = G.sv[i]; if (c && c !== S_GOV && !isMultiCode(c) && CODE2KEY[c]) r.push([i, CODE2KEY[c]]); }
+  for (const m of G.multi) if (m.k !== S_LANDMARK && m.k !== S_SITE && CODE2KEY[m.k]) r.push([idx(G, m.x, m.y), CODE2KEY[m.k]]);
+  return r;
+}
+function wornList(G) { return anchors(G).map(([i, k]) => [i, k, wearOf(G, i, k)]).filter(a => a[2] > 0).sort((a, b) => b[2] - a[2]); }
+function renewCost(G, i, key) { let v = 1; for (let l = 2; l <= lvOf(G, i); l++) v += UP.cost[l]; return priceOf(G, Math.round(SVD[key].cost * v * B.wear.renew)); }
+/* from: tek bina; yoksa eskilerin hepsi, para yettiği kadar. budget verilirse en çok o kadar harcanır */
+function renew(G, from, run, budget) {
+  let L = wornList(G); if (from != null) L = L.filter(a => a[0] === from);
+  const max = budget == null ? G.money : budget; let cost = 0, full = 0, n = 0; const done = [];
+  for (const [i, k] of L) { const c = renewCost(G, i, k); full += c; if (cost + c <= max) { cost += c; n++; done.push(i); } }
+  if (run && n) { for (const i of done) G.yb[i] = G.day; if (budget == null) G.money -= cost; touch(G); }
+  return { n, total: L.length, cost, full };
+}
+/* Eski kayıtlarda binaların yaşı bilinmez: hiçbiri hemen eskimiş sayılmaz, sıraları şehre yayılır */
+function guessAges(G) { G.yb = {}; for (const [i, k] of anchors(G)) { const L = lifeOf(k); if (L) G.yb[i] = G.day - Math.min(G.day, Math.floor(hash2(i, 3, G.seed) * 0.8 * L * 360)); } }
+
 /* Seviye: tek kareli yapıda karenin, çok karelide sol üst karenin numarasıyla tutulur */
 function lvOf(G, i) { return (G.up && G.up[i]) || 1; }
 function upInfo(G, i) {
   const m = isMultiCode(G.sv[i]) ? multiAt(G, i) : null, a = m ? idx(G, m.x, m.y) : i, key = CODE2KEY[G.sv[i]];
   if (!key || !UPGRADABLE.includes(key)) return null;
   const lv = lvOf(G, a), d = SVD[key];
-  return { key, anchor: a, lv, mul: UP.out[lv], jmul: UP.jobs[lv], cost: lv < UP.max ? Math.round(d.cost * UP.cost[lv + 1]) : 0, nextMul: UP.out[lv + 1], max: UP.max };
+  return { key, anchor: a, lv, mul: UP.out[lv], jmul: UP.jobs[lv], cost: lv < UP.max ? priceOf(G, Math.round(d.cost * UP.cost[lv + 1])) : 0, nextMul: UP.out[lv + 1], max: UP.max };
 }
 function upgrade(G, i) {
   const u = upInfo(G, i);
   if (!u || u.lv >= UP.max) return { done: false, err: 'Daha fazla yükseltilemez' };
   if (G.money < u.cost) return { done: false, err: 'Hazinede yeterli para yok' };
-  G.money -= u.cost; G.up = G.up || {}; G.up[u.anchor] = u.lv + 1; touch(G);
+  G.money -= u.cost; G.up = G.up || {}; G.up[u.anchor] = u.lv + 1; G.yb = G.yb || {}; G.yb[u.anchor] = G.day; touch(G);
   return { done: true, cost: u.cost, lv: u.lv + 1 };
 }
 
@@ -928,20 +1128,20 @@ function apply(G, tool, cells) {
     const i = cells[0], [w, h] = dimsR(G, d), m = { k: d.code, x: i % G.N, y: (i / G.N) | 0, w, h };
     if (w !== dims(d)[0]) m.r = 1;
     if (tool === 'site') { m.pid = PROJECTS[G.proj.i].id; G.proj.site = 1; msg(G, 'site', 'Şantiye kuruldu. Kaynaklar yol ağıyla her ay buraya taşınır.'); }
-    G.multi.push(m);
+    G.multi.push(m); if (tool !== 'site') (G.yb = G.yb || {})[i] = G.day;
     for (const j of q.ok) { clearTile(G, j); G.t[j] = T_GRASS; G.sv[j] = d.code; }
   } else for (const i of q.ok) {
     if (tool === 'road') { clearTile(G, i); G.r[i] = 1; if (G.rq) G.rq[i] = 0; if (G.t[i] === T_FOREST) G.t[i] = T_GRASS; }
     else if (tool === 'roadup') { if (!G.rq) G.rq = new Array(G.N * G.N).fill(0); G.rq[i] = (G.rq[i] || 0) + 1; }
     else if (tool === 'rail') { clearTile(G, i); G.rl[i] = 1; if (G.t[i] === T_FOREST) G.t[i] = T_GRASS; }
     else if (tool === 'res' || tool === 'farm' || tool === 'com') { clearTile(G, i); G.z[i] = tool === 'res' ? 1 : tool === 'farm' ? 2 : 3; if (G.t[i] === T_FOREST) G.t[i] = T_GRASS; }
-    else if (d) { clearTile(G, i); G.sv[i] = d.code; if (G.t[i] === T_FOREST) G.t[i] = T_GRASS; }
+    else if (d) { clearTile(G, i); G.sv[i] = d.code; (G.yb = G.yb || {})[i] = G.day; if (G.t[i] === T_FOREST) G.t[i] = T_GRASS; }
     else if (tool === 'bulldoze') {
       if (G.r[i] === 1) { G.r[i] = 0; if (G.rq) G.rq[i] = 0; }
       else if (G.rl[i] === 1) G.rl[i] = 0;
       if (G.up) delete G.up[i];
-      if (isMultiCode(G.sv[i])) { const m = multiAt(G, i); if (m) { if (G.up) delete G.up[idx(G, m.x, m.y)]; for (const j of multiTiles(G, m)) G.sv[j] = 0; G.multi.splice(G.multi.indexOf(m), 1); } }
-      else if (G.sv[i] && G.sv[i] !== S_GOV) G.sv[i] = 0;
+      if (isMultiCode(G.sv[i])) { const m = multiAt(G, i); if (m) { if (G.up) delete G.up[idx(G, m.x, m.y)]; if (G.yb) delete G.yb[idx(G, m.x, m.y)]; for (const j of multiTiles(G, m)) G.sv[j] = 0; G.multi.splice(G.multi.indexOf(m), 1); } }
+      else if (G.sv[i] && G.sv[i] !== S_GOV) { G.sv[i] = 0; if (G.yb) delete G.yb[i]; }
       clearTile(G, i);
     }
   }
@@ -963,6 +1163,31 @@ function evict(G, k, i) {
     if (G.grp[b] > 0) G.grp[b]--;
   }
   if (i != null) G.pop[i] = Math.max(0, G.pop[i] - k);
+}
+
+/* ---------- fermanlar ---------- */
+function fermanCost(G, T, k) { const d = FERMAN[k]; return d.farm ? T.farmJobs * d.farm : (d.per || 0) * T.P * (d.cov ? T.cov[d.cov] : 1); }
+const fermanSlots = (G) => B.itibarSlots.filter(x => G.itibar >= x).length;
+const fermanWord = (G) => yearOf(G) < 1923 ? 'Ferman' : 'Kararname';
+/* Yürürlüğe koy ya da kaldır. İlk yıl içinde vazgeçmek itibar kaybettirir. */
+function ferman(G, k) {
+  const d = FERMAN[k]; if (!d || !G.gov) return { err: 'Önce Valiliği kur.' };
+  G.ferman = G.ferman || {};
+  if (has(G, k)) {
+    const early = G.day - G.ferman[k] < 360; delete G.ferman[k]; if (early) G.itibar = Math.max(0, G.itibar - 3);
+    return { done: true, on: false, text: `${d.name} kaldırıldı.${early ? ' Bir yıl dolmadan vazgeçildiği için itibar −3.' : ''}` };
+  }
+  if (lockYear(G) < d.year) return { err: `${d.name} ${d.year} yılında çıkarılabilir.` };
+  const n = Object.keys(G.ferman).length, cap = fermanSlots(G), nx = B.itibarSlots[cap];
+  if (n >= cap) return { err: `Aynı anda en çok ${cap} tane yürürlükte olabilir.${nx ? ' Bir tane daha için itibar ' + nx + ' olmalı.' : ''}` };
+  G.ferman[k] = G.day; return { done: true, on: true, text: `${d.name} ilan edildi.` };
+}
+
+/* Grupların toplamı evlerde oturanlara eşit olmalı; eski kayıtlardaki farkı kapatır */
+function reconcile(G) {
+  let P = 0; for (const p of G.pop) P += p; const S = GRP.reduce((a, g) => a + (G.grp[g] || 0), 0); if (S === P || !S) return;
+  let left = P; for (const g of GRP) { G.grp[g] = Math.floor((G.grp[g] || 0) * P / S); left -= G.grp[g]; }
+  G.grp.i += left;
 }
 
 /* ---------- simülasyon ---------- */
@@ -1074,11 +1299,11 @@ function develop(G, z, demand, c, T) {
 function canUpgrade(G, i, z, lv, c, T) {
   if (z === Z_RES) {
     if (lv >= 6) return false;
-    if (lv === 5) return T.yr >= 1980 && T.power >= 0.9 && c.transit[i] && c.clinic[i] && c.school[i] && !c.dirt[i] && avgHap(G) > 62;     // gökdelen
-    if (lv === 4) return T.yr >= 1950 && T.power >= 0.9 && c.transit[i] && c.clinic[i] && !c.dirt[i] && avgHap(G) > 60;     // blok apartman
-    if (lv === 3) return T.yr >= 1890 && T.power >= 0.9 && c.transit[i] && c.water[i] && !c.dirt[i] && avgHap(G) > 58;   // apartman: elektrik ve ulaşım ister
+    if (lv === 5) return T.yr >= 1980 && T.power >= 0.9 && c.transit[i] && c.clinic[i] && c.school[i] && !c.dirt[i] && homeHap(G, i) > 62;     // gökdelen
+    if (lv === 4) return T.yr >= 1950 && T.power >= 0.9 && c.transit[i] && c.clinic[i] && !c.dirt[i] && homeHap(G, i) > 60;     // blok apartman
+    if (lv === 3) return T.yr >= 1890 && T.power >= 0.9 && c.transit[i] && c.water[i] && !c.dirt[i] && homeHap(G, i) > 58;   // apartman: elektrik ve ulaşım ister
     if (!c.water[i] || c.dirt[i]) return false;                   // su yoksa ya da maden dibindeyse ev büyümez
-    if (lv === 2) return avgHap(G) > 56 && (c.square[i] || c.school[i]) && nearZone(G, i, Z_COM, 6);
+    if (lv === 2) return homeHap(G, i) > 56 && (c.square[i] || c.school[i]) && nearZone(G, i, Z_COM, 6);
     return true;
   }
   if (z === Z_FARM) return lv < 2 && T.P >= 80 && countAround(G, i, Z_FARM) >= 2;
@@ -1097,8 +1322,8 @@ function migrate(G, T) {
   const P = T.P;
   // Gelenler: dış bağlantı, boş konut ve iş ya da toprak arayan aileler
   if (T.outside && T.free > 0 && avgHap(G) > 30) {
-    const lim = (B.growth.base + P * B.growth.per) * (1 + 1.5 * ramp(yearOf(G), 1950, 2020));      // ulaşım geliştikçe göç hızlanır
-    const monthly = Math.min(T.free, lim, T.vacAll * 0.7 + 2.5 + Math.max(0, avgHap(G) - 50) * 0.08 * Math.sqrt(P + 16));
+    const lim = fv(G, 'iskan', 'grow') * (B.growth.base + P * B.growth.per) * (1 + 1.5 * ramp(yearOf(G), 1950, 2020));      // ulaşım geliştikçe göç hızlanır
+    const monthly = Math.min(T.free, lim, fv(G, 'iskan', 'grow') * T.vacAll * 0.7 + 2.5 + Math.max(0, avgHap(G) - 50) * 0.08 * Math.sqrt(P + 16));
     G.imm += monthly / DAYS_PER_MONTH;
   } else G.imm *= 0.9;
   // Doğal artış: 1850'de yılda yaklaşık %1
@@ -1120,7 +1345,7 @@ function migrate(G, T) {
     if (!g || !G.grp[g]) break;
     const homes = []; for (let i = 0; i < G.N * G.N; i++) if (G.pop[i] > 0) homes.push(i);
     if (!homes.length) break;
-    const h = homes[(rng(G) * homes.length) | 0];
+    let h = homes[(rng(G) * homes.length) | 0]; const h2 = homes[(rng(G) * homes.length) | 0]; if (homeHap(G, h2) < homeHap(G, h)) h = h2;      // mutsuz mahalleden daha çok giden olur
     G.pop[h]--; G.grp[g]--;
     T.un[g] = Math.max(0, T.un[g] - 1);
   }
@@ -1132,7 +1357,7 @@ function settle(G, T) {
   const c = cache(G), homes = [];
   for (const i of c.zones[Z_RES]) if (G.pg[i] >= 1 && G.lv[i] > 0 && G.pop[i] < B.resCap[G.lv[i]]) homes.push(i);
   if (!homes.length) return false;
-  const h = homes[(rng(G) * homes.length) | 0];
+  let h = homes[(rng(G) * homes.length) | 0]; const h2 = homes[(rng(G) * homes.length) | 0]; if (homeHap(G, h2) > homeHap(G, h)) h = h2;      // yeni gelen memnun mahalleyi seçer
   G.pop[h]++;
   let g = null;
   const can = (k) => k !== 'o' || G.grp.o < B.govJobs || T.cov.school > 0.15;      // eğitimliler mektebi olan şehre gelir
@@ -1146,6 +1371,10 @@ function settle(G, T) {
 
 /* Ay sonu: üretim, bütçe, gıda, memnuniyet, görevler, kayıtlar */
 function monthEnd(G) {
+  // Eskime yılda bir yenilenir; kendiliğinden yenileme açıksa her ay hazinenin elverdiği kadarı yapılır
+  if (dateOf(G).month === 0) touch(G);
+  let renewed = 0;
+  if (G.opt.renew && cache(G).worn) { const keep = Math.max(1000, 3 * Object.values(G.last.exp).reduce((a, b) => a + b, 0) - 3 * (G.last.exp.renew || 0)); renewed = renew(G, null, true, Math.max(0, G.money - keep)).cost; }
   const T = totals(G), c = cache(G), P = T.P;
   const emp = {}; for (const g of GRP) emp[g] = g === 'v' ? G.grp.v : Math.min(G.grp[g], T.jobs[g]);
   const ec = emp.c, ei = emp.i;
@@ -1194,7 +1423,7 @@ function monthEnd(G) {
   const techInc = (A.tech || 0) * 500 * (0.4 + 0.6 * T.power) * sf('tech');
   const workInc = (A.atolye || 0) * SVD.atolye.inc * sf('atolye') + (A.marangoz || 0) * SVD.marangoz.inc * fedOf('marangoz') * sf('marangoz') + (A.dokum || 0) * SVD.dokum.inc * fedOf('dokum') * sf('dokum') + ((A.sanayi || 0) * SVD.sanayi.inc * sf('sanayi') + (A.lojistik || 0) * SVD.lojistik.inc * sf('lojistik')) * (0.4 + 0.6 * T.power);
   const mkt = (k, v) => { const [a, p, q] = B.market[k], m = (a + P * p * (1 + ramp(T.yr, 1950, 2050)) + G.reg * q); return v > 0 ? m * (1 - Math.exp(-v / m)) : 0; };
-  const facRaw = workInc + techInc + (G.fx.osb ? 1.5 : 1) * B.factory.income * fu * sf('factory') * (0.3 + 0.7 * T.power) * (0.4 + 0.6 * frac), facInc = mkt('goods', facRaw);
+  const facRaw = fv(G, 'sanayi', 'goods') * (workInc + techInc + (G.fx.osb ? 1.5 : 1) * B.factory.income * fu * sf('factory') * (0.3 + 0.7 * T.power) * (0.4 + 0.6 * frac)), facInc = mkt('goods', facRaw);
   G.used = { komur: Math.round(before.komur - G.res.komur + (imp.komur || 0)), demir: Math.round(before.demir - G.res.demir + (imp.demir || 0)), kereste: Math.round(before.kereste - G.res.kereste + (imp.kereste || 0)) || undefined, fed: frac, fac: fu, imp, impCost: Math.round(impCost) };
   for (const k of RES) {
     if (G.res[k] > cap) {
@@ -1214,8 +1443,8 @@ function monthEnd(G) {
   const inc = {
     taxC: ec * B.wage.c * r,
     taxI: ei * B.wage.i * r,
-    taxE: emp.e * B.wage.e * r, taxO: emp.o * B.wage.o * r, taxV: emp.v * B.wage.v * r,
-    taxCom: emp.e * B.comProfit * fill * r,
+    taxE: emp.e * B.wage.e * r * fv(G, 'pazar', 'cut'), taxO: emp.o * B.wage.o * r, taxV: emp.v * B.wage.v * r * fv(G, 'luks', 'tax'),
+    taxCom: emp.e * B.comProfit * fill * r * fv(G, 'pazar', 'cut'),
     trade: c.outside && net > 0 ? mkt('food', net * B.exportPrice * (c.cnt.port ? B.port.food * (G.map === 'sea' ? 1.2 : 1) : 1)) : 0,
     sales: mkt('res', sales),
     tourism: (c.tourism ? 40 + vis * 0.15 : 0) + (c.air ? 150 + vis * 0.35 : 0) + (c.expo ? 300 + vis * 0.4 : 0) + (A.han || 0) * 12 + ['gozcu', 'kizkule', 'saray', 'tapinak'].reduce((a, k) => a + (A[k] ? SVD[k].tour[0] + vis * SVD[k].tour[1] : 0), 0),      // anıtlar ve havalimanı
@@ -1230,57 +1459,40 @@ function monthEnd(G) {
     services: svcUp,
     farm: T.farmUp,
     city: P * B.cityCost * ramp(P, 600, 20000) * (1 + 0.8 * ramp(T.yr, 1900, 2050)),
+    ferman: Object.keys(G.ferman || {}).reduce((a, k) => a + fermanCost(G, T, k), 0),
     import: impCost,
     loan: G.loan ? Math.min(G.loan.pay, G.loan.bal * (1 + G.loan.rate / 12)) : 0,
   };
   if (race) { G.raceUntil = G.day + 2 * DAYS_PER_MONTH; msg(G, 'race', `Büyük yarış günü! Hipodrom bu ay ${Math.round(inc.tickets).toLocaleString('tr-TR')} bilet geliri getirdi, halk bayram ediyor.`); }
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
-  const netMoney = sum(inc) - sum(exp);
+  // Merkeze giden pay: yalnızca ay fazla verdiyse, büyüyen şehirde artan oranda
+  const surplus = sum(inc) - sum(exp); exp.renew = renewed;
+  const shareRate = tight(G, P) * (B.ease.share[0] + (B.ease.share[1] - B.ease.share[0]) * clamp(P ? surplus / (P * B.ease.rich) : 0, 0, 1));
+  exp.share = Math.max(0, surplus) * shareRate;
+  const netMoney = surplus - exp.share - renewed;
   if (G.gov) G.money += netMoney;
   // Bölge talebi: memnun, itibarlı ve bağlantılı şehir çevresinde ün kazanır
-  if (c.outside) G.reg = Math.max(0, G.reg + B.regGrowth * clamp((avgHap(G) - 35) / 30, -1, 1.5) * (0.75 + G.itibar / 200) * (G.fx.rail ? 1.4 : 1) + (c.railOut ? 1.5 : 0) + (c.cnt.port ? B.port.reg : 0) + Math.min(3, c.cnt.pstation || 0) * 0.5 + (A.factory || 0) * 0.8 + (c.motorOut ? 4 : 0) + (c.air ? 3 : 0) + (G.fx.osb ? 3 : 0) + (c.hsr ? 6 : 0) + Math.min(3, A.han || 0) + (A.avm ? 2 : 0) + (A.lojistik ? (c.motorOut ? 3 : 1) : 0));
+  if (c.outside) G.reg = Math.max(0, G.reg + B.regGrowth * clamp((avgHap(G) - 35) / 30, -1, 1.5) * (0.75 + G.itibar / 200) * (G.fx.rail ? 1.4 : 1) + (has(G, 'pazar') ? FERMAN.pazar.reg : 0) + (c.railOut ? 1.5 : 0) + (c.cnt.port ? B.port.reg : 0) + Math.min(3, c.cnt.pstation || 0) * 0.5 + (A.factory || 0) * 0.8 + (c.motorOut ? 4 : 0) + (c.air ? 3 : 0) + (G.fx.osb ? 3 : 0) + (c.hsr ? 6 : 0) + Math.min(3, A.han || 0) + (A.avm ? 2 : 0) + (A.lojistik ? (c.motorOut ? 3 : 1) : 0));
   G.reg = Math.min(G.reg, 150 + P * 0.5);      // bölge talebi şehrin büyüklüğüyle sınırlı
-  G.last = { inc, exp, net: netMoney };
+  G.last = { inc, exp, net: netMoney, share: shareRate };
+  if (shareRate >= 0.03 && !G.flags.eco) { G.flags.eco = 1; msg(G, 'eco', 'Şehir kendi ayakları üstünde duruyor: merkez artık aylık fazladan pay istiyor, işçilik ve arsa da pahalanıyor. İkisi de şehirle birlikte yavaşça artar (Bütçe).'); }
   if (G.loan) { const L = G.loan; L.bal = L.bal * (1 + L.rate / 12) - exp.loan; L.left--; if (L.left <= 0 || L.bal < 1) { G.loan = null; msg(G, 'loan', 'Banka kredisi bitti, son taksit ödendi.'); } }
   // Memnuniyet: ihtiyaçlar şehir büyüdükçe belirir
   G.tr = traffic(G, c);
   if (P > 0) {
     const deficit = net < 0 ? -net / Math.max(1, cons) : 0;
-    const cv = T.cov, earlyW = Math.min(1, P / 120);
+    G.env = { deficit, fill, net }; const S = census(G, c);
     for (const g of GRP) {
       const n = G.grp[g] || 0;
-      const jobs = T.jobs[g], w = (k) => (GW[g] && GW[g][k]) || 1;
-      const unemp = n ? Math.max(0, n - jobs) / n : 0;
-      const f = {
-        base: 50,
-        water: Math.round((cv.water * 15 - (1 - cv.water) * 12) * earlyW),
-        jobs: -Math.round(unemp * 45),
-        tax: Math.round((B.taxNeutral - G.taxRate) * (G.taxRate > B.taxNeutral ? 2 : 1.4) * w('tax')),
-        food: -Math.round(deficit * (c.outside ? 18 : 45)),
-        market: g === 'e' ? Math.round(fill * 10 - 3) : g === 'c' ? (c.outside && net > 0 ? 4 : 0) : (T.comJobs > 0 ? 5 : -Math.round(4 * Math.min(1, P / 60))),
-        safety: Math.round((cv.police * 5 - (1 - cv.police) * 12 * ramp(P, 150, 600)) * w('safety')),
-        health: Math.round(cv.clinic * 6 - (1 - cv.clinic) * 10 * ramp(P, 250, 900)) + (G.fx.aqueduct ? 3 : 0) + (G.fx.sewer ? 4 : 0),
-        edu: Math.round((cv.school * 6 - (1 - cv.school) * 8 * ramp(P, 200, 800)) * w('edu')),
-        square: Math.round(cv.square * 6 * w('square')) + (G.fx.tower ? 6 : 0) + (G.fx.quay ? 2 : 0),
-        dirt: -Math.round(cv.dirt * 10 * w('dirt')),
-        fun: Math.round(cv.fun * 6 * w('fun')) + (G.raceUntil > G.day ? B.hippo.raceHap : 0),
-        transit: Math.round(cv.transit * 5 * w('transit')),
-        traffic: -Math.round(((G.tr || {}).pen || 0) * 14 * w('traffic') * ramp(P, 400, 1500)),
-        power: T.yr >= 1890 ? Math.round((T.power * 6 - (1 - T.power) * 10 * ramp(T.yr, 1895, 1910)) * w('power')) : 0,
-        waste: -Math.round((1 - T.waste) * 10 * ramp(T.yr, 1900, 1912)),
-        army: c.cnt.barracks ? 3 : 0,
-        event: G.ev && G.day < G.ev.until ? -G.ev.hit : 0,
-        expect: -Math.round(B.expect.size * Math.sqrt(ramp(P, 200, 9000)) + B.expect.era * ramp(T.yr, 1880, 1990)),
-        debt: -Math.min(15, G.debtM || 0),
-        req: G.bon && G.bon[g] && G.day < G.bon[g].until ? G.bon[g].v : 0,
-        gov: 3 + (G.fx.victory ? 5 : 0) + (G.fx.forest ? 6 : 0) + (G.fx.research ? 2 : 0),
-      };
+      const f = feel(G, T, c, g, n ? S.all[g] : { ...T.cov, pen: (G.tr || {}).pen || 0, near: 0 }, G.env);
       const target = clamp(Object.values(f).reduce((a, b) => a + b, 0), 0, 100);
       G.hf[g] = f;
       G.hap[g] = Math.round((G.hap[g] + (target - G.hap[g]) * 0.35) * 10) / 10;
     }
   }
+  if (dateOf(G).month === 0) G.pl = Math.round((1 + B.ease.price * tight(G, P)) * 20) / 20;
   retrain(G, T);
+  settleQuarters(G, T, c);
   debts(G);
   projects(G, c);
   requests(G, T);
@@ -1294,6 +1506,10 @@ function monthEnd(G) {
   // Uyarılar
   if (P > 30 && net < -3 && !G.flags.foodWarn) { G.flags.foodWarn = 1; msg(G, 'food', 'Gıda yetmiyor. Daha fazla tarla alanı aç.'); }
   if (net >= 0) G.flags.foodWarn = 0;
+  if (dateOf(G).month === 0 && !G.opt.renew) {      // yılda bir bakılır; sayı artmadıkça tekrar söylenmez
+    const old = Object.keys(c.wear).length; if (old > (G.flags.worn || 0) + Math.max(0, Math.floor((G.flags.worn || 0) * 0.5))) msg(G, 'worn', `${old} bina eskidi: daha az iş görüyor, daha çok bakım istiyor. Şehir › Altyapı sekmesinden yenileyebilirsin.`);
+    G.flags.worn = old;
+  }
   if (P >= 25 && !c.cnt.fountain && !G.flags.waterTip) { G.flags.waterTip = 1; msg(G, 'water', 'Evlerin büyümesi için su gerek: konutların yakınına çeşme kur.'); }
   if (P >= 200 && !c.cnt.police && !G.flags.policeTip) { G.flags.policeTip = 1; msg(G, 'police', 'Kasaba büyüdükçe asayiş önem kazanıyor. Bir karakol kur.'); }
   if (P >= 300 && !c.cnt.school && !G.flags.schoolTip) { G.flags.schoolTip = 1; msg(G, 'school', 'Aileler çocukları için mektep istiyor.'); }
@@ -1329,9 +1545,9 @@ const REQ_W = { police: 'safety', clinic: 'health', school: 'edu' };
 /* Meslek değiştirme: işsizlerin bir kısmı her ay boş iş olan gruba geçer (eğitimli işi için okul gerekir) */
 function retrain(G, T) {
   for (const g of ['c', 'i', 'e', 'o']) {
-    let k = Math.ceil(Math.max(0, G.grp[g] - T.jobs[g]) * 0.12);
+    const un = Math.max(0, G.grp[g] - T.jobs[g]), sch = has(G, 'egitim') ? FERMAN.egitim.school : 0.5; let k = Math.ceil(un * (has(G, 'egitim') && T.cov.school >= sch ? FERMAN.egitim.rate : 0.12));
     for (const h of ['i', 'e', 'c', 'o']) {
-      if (h === g || k <= 0 || (h === 'o' && T.cov.school < 0.5)) continue;
+      if (h === g || k <= 0 || (h === 'o' && T.cov.school < sch)) continue;
       const m = Math.min(k, Math.max(0, T.jobs[h] - G.grp[h])); G.grp[g] -= m; G.grp[h] += m; k -= m;
     }
   }
@@ -1361,8 +1577,9 @@ function requests(G, T) {
   }
   if (!best) return;
   const [g, k, cv] = best, goal = Math.min(0.95, Math.ceil((cv + 0.15) * 20) / 20);
-  G.req = { g, k, from: cv, goal, due: G.day + 24 * DAYS_PER_MONTH };
-  msg(G, 'req', `${GRP_NAME[g]} ${REQ[k][0]} istiyor: iki yıl içinde halkın %${Math.round(goal * 100)}'i kapsansın.`);
+  const wq = quarters(G).map(q => [q.P * (1 - q.cov[k]), q]).sort((a, b) => b[0] - a[0])[0];      // hizmetten en çok kişinin yoksun kaldığı mahalle
+  G.req = { g, k, from: cv, goal, q: wq ? wq[1].id : null, due: G.day + 24 * DAYS_PER_MONTH };
+  msg(G, 'req', `${GRP_NAME[g]} ${REQ[k][0]} istiyor: iki yıl içinde halkın en az %${Math.round(goal * 100)} kadarı kapsansın.${wq ? ' En büyük eksik ' + wq[1].name + ' mahallesinde.' : ''}`);
 }
 
 /* On yılda bir merkezin karnesi: büyüme, memnuniyet, hizmet, hazine ve görevler üzerinden not ve ödenek */
@@ -1372,7 +1589,7 @@ function report(G, T) {
   const svc = (cv.water + cv.police + cv.school + cv.clinic + cv.square) / 5;
   const parts = {
     grow: clamp(prev ? (T.P / prev - 0.9) / 0.35 : T.P / 800, 0, 1), hap: clamp((avgHap(G) - 35) / 45, 0, 1), svc: clamp(svc / 0.9, 0, 1),
-    money: G.money < 0 ? 0 : clamp(0.4 + G.last.net / Math.max(200, T.P * 0.15), 0, 1), proj: G.proj && G.proj.late ? 0 : 1,
+    money: G.money < 0 ? 0 : clamp(0.4 + (G.last.net + (G.last.exp.renew || 0)) / Math.max(200, T.P * 0.15), 0, 1), proj: G.proj && G.proj.late ? 0 : 1,
   };
   const s = parts.grow * 25 + parts.hap * 25 + parts.svc * 20 + parts.money * 15 + parts.proj * 15;
   const note = s >= 85 ? 'A' : s >= 70 ? 'B' : s >= 55 ? 'C' : s >= 40 ? 'D' : 'E';
@@ -1404,7 +1621,7 @@ function farmUp(G, from, run) {
   const nx = B.farmTech[lv + 1]; if (!cells.length || !nx) return null;
   if (lockYear(G) < nx.year) return { name: nx.name, year: nx.year, n: 0, total: cells.length, cost: 0 };
   const wet = (i) => { const x = i % N, y = (i / N) | 0; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (inMap(G, x + a, y + b) && G.t[idx(G, x + a, y + b)] === T_WATER) return true; return false; };
-  const list = cells.map(i => [i, lv === 1 && wet(i) ? nx.cost / 2 : nx.cost]).sort((a, b) => a[1] - b[1]), full = list.reduce((a, q) => a + q[1], 0);
+  const list = cells.map(i => [i, priceOf(G, lv === 1 && wet(i) ? nx.cost / 2 : nx.cost)]).sort((a, b) => a[1] - b[1]), full = list.reduce((a, q) => a + q[1], 0);
   let n = 0, cost = 0; while (n < list.length && cost + list[n][1] <= G.money) cost += list[n++][1];
   if (run && n) { G.money -= cost; G.up = G.up || {}; for (let k = 0; k < n; k++) G.up[list[k][0]] = lv + 1; touch(G); }
   return { name: nx.name, n, total: list.length, cost, full, bonus: nx.bonus, up: nx.up };
@@ -1499,11 +1716,11 @@ function regrow(G) {
 /* ---------- afetler ve önlemler ----------
    Yangın: itfaiye kapsamı dışındaki mahallelerde yayılır.  Sel: ilkbaharda nehir kenarında, setler korur.
    Salgın: su ve hekimhane eksik kalabalık şehirlerde. Su kemeri riski yarıya indirir. */
-const fireP = (P) => 0.02 + 0.06 * ramp(P, 100, 4000);      // ayda bir yangın çıkma olasılığı; itfaiye kapsamındaysa söndürülür
+const fireP = (G, P) => fv(G, 'imar', 'fire') * (0.02 + 0.06 * ramp(P, 100, 4000));      // ayda bir yangın çıkma olasılığı; itfaiye kapsamındaysa söndürülür
 function riskOf(G, T, c) {
   const P = T.P, near = floodTiles(G, c);
   G.risk = {
-    fire: P < 60 ? 0 : clamp(Math.round((1 - Math.pow(1 - fireP(P) * (1 - T.cov.fire), 12)) * 100), 0, 100),      // bir yıl içinde yayılan yangın çıkma olasılığı
+    fire: P < 60 ? 0 : clamp(Math.round((1 - Math.pow(1 - fireP(G, P) * (1 - T.cov.fire), 12)) * 100), 0, 100),      // bir yıl içinde yayılan yangın çıkma olasılığı
     flood: Math.min(100, near.exposed * 3),
     plague: P < 120 ? 0 : clamp(Math.round(((1 - T.cov.water) * 0.03 + (1 - T.cov.clinic) * 0.025 * ramp(P, 200, 800)) * (G.fx.aqueduct ? 0.5 : 1) * (G.fx.sewer ? 0.3 : 1) * (1 + (1 - T.waste) * ramp(T.yr, 1900, 1912)) * 1200), 0, 100),
   };
@@ -1521,11 +1738,11 @@ function disasters(G, T, c, force) {
   const P = T.P, m = dateOf(G).month;
   const roll = (p) => force || rng(G) < p;
   const hit = (k, h, months) => { G.ev = { k, hit: h, until: G.day + months * DAYS_PER_MONTH }; };
-  if ((force === 'fire' || !force) && P >= 60 && roll(fireP(P))) {
+  if ((force === 'fire' || !force) && P >= 60 && roll(fireP(G, P))) {
     const built = []; for (let i = 0; i < G.N * G.N; i++) if ((G.z[i] === Z_RES || G.z[i] === Z_COM) && G.lv[i] > 0) built.push(i);
     if (built.length) {
       const s = built[(rng(G) * built.length) | 0];
-      if (c.fire[s]) { G.lv[s] = Math.max(1, G.lv[s] - 1); G.pg[s] = 1; if (G.z[s] === Z_RES) G.pop[s] = Math.min(G.pop[s], B.resCap[G.lv[s]]); msg(G, 'fire', 'Bir evde yangın çıktı; itfaiye yayılmadan söndürdü.'); }
+      if (c.fire[s]) { G.lv[s] = Math.max(1, G.lv[s] - 1); G.pg[s] = 1; if (G.z[s] === Z_RES && G.pop[s] > B.resCap[G.lv[s]]) evict(G, G.pop[s] - B.resCap[G.lv[s]], s); msg(G, 'fire', 'Bir evde yangın çıktı; itfaiye yayılmadan söndürdü.'); }
       else {
         const burn = [s], seen = new Set([s]), max = 3 + ((rng(G) * 5) | 0);
         for (let k = 0; k < burn.length && burn.length < max; k++) for (const j of neigh8(G, burn[k])) if (!seen.has(j) && G.z[j] && G.lv[j] > 0 && G.z[j] !== Z_FARM && burn.length < max) { seen.add(j); burn.push(j); }
@@ -1572,11 +1789,14 @@ function deserialize(s) {
   if (!G || !Array.isArray(G.t) || !(G.v >= 1 && G.v <= VERSION)) return null;
   upgradeSave(G);
   for (const k of RES) if (G.res[k] == null) G.res[k] = 0;
+  if (G.eco0 == null) G.eco0 = G.day - Math.min(G.day, B.ease.from * 360);      // eski şehirler de yeni dengeye 15 yılda, yavaşça geçer
+  G.pl = G.pl || 1; G.ferman = G.ferman || {}; if (!G.yb) guessAges(G);
+  if (G.grp.e != null) reconcile(G);
   G.msgs = [];
   return G;
 }
 
-const API = { cheat, CHEATS, freeBuild, lockYear, farmUp, farmYield, farmTechOf, projOf, REQ, bulkRoad, invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
+const API = { quarterMap, quarterOf, quarterName, quarters, living, census, homeHap, wearOf, wOut, wRad, wUp, lifeOf, wornList, renew, renewCost, FERMAN, ferman, fermanCost, fermanSlots, fermanWord, has, priceOf, priceMul, tight, cheat, CHEATS, freeBuild, lockYear, farmUp, farmYield, farmTechOf, projOf, REQ, bulkRoad, invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
   S_FOUNTAIN, S_POLICE, S_SCHOOL, S_CLINIC, S_LUMBER, S_QUARRY, S_COAL, S_IRON, S_GOV, S_SQUARE, S_SITE, S_LANDMARK, D_COAL, D_IRON, CODE2KEY, TOOLS,
   newGame, step, quote, apply, totals, cache, touch, avgHap, dateOf, dateText, yearOf, serialize, deserialize, upgradeSave, govTiles, multiAt, neigh4, idx, hash2, fbm,
   resourceFactor, needsText };

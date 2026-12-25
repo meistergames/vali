@@ -90,6 +90,7 @@ function play(opts) {
     if (G.money > 6000 + keep * 3) { for (let k = 0; k < 3; k++) upAll(['school', 'clinic', 'police', 'fire', 'fountain', 'square', 'factory', 'atolye', 'dokum', 'marangoz', 'tram', 'bus', 'tech', 'sanayi', 'quarry', 'iron', 'coal', 'power', 'dump', 'ranch'], 5000 + keep * 3); }
     if (G.tr && G.tr.pen > 0.1 && G.money > 4000 + keep) { const cc = V.cache(G); if (!cc.jam) V.traffic(G, cc); const bad = []; for (let i = 0; i < N * N; i++) if (cc.jam[i] > 0.9) bad.push(i); const q = V.quote(G, 'roadup', bad); if (q.ok.length && q.cost < G.money * 0.5) V.apply(G, 'roadup', q.ok); else if (q.ok.length) V.apply(G, 'roadup', q.ok.slice(0, Math.max(1, G.money * 0.3 / 170 | 0))); }
     { const u = !process.env.NOFARM && V.farmUp(G); if (u && u.n && u.full < G.money * 0.35 - keep) V.farmUp(G, null, true); }
+    G.opt.renew = 1;      // eskiyen binalar kendiliğinden yenilensin
     if (G.money < 200 && G.taxRate < 14) G.taxRate++; else if (G.money > 2500 + keep && G.taxRate > 10) G.taxRate--;
     if (opts.hook) opts.hook(G, m);
     if (year() % (opts.every || 10) === 0 && V.dateOf(G).month === 0) {
