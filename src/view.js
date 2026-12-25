@@ -575,9 +575,10 @@ export function createView(canvas, G0) {
       // Yenilenme: 1935'ten sonra eski evler ve dükkânlar yıllar içinde (her kare kendi zamanında) çağdaş yapıya döner
       const modern = yrNow >= 1935 + V.hash2(x, y, 91) * 60;
       const res = z === V.Z_RES, set = (res ? modern ? RES_NEW : RES_OLD : modern ? COM_NEW : COM_OLD)[lv], name = set[Math.floor(r * 97) % set.length], late = modern || lv >= 5;
-      const c1 = pick(lv === 6 ? ['#dfe4e4', '#c9d3d8', '#e6dfd2', '#b9c6cf'] : res ? late ? WALL_NEW : WALL_OLD : late ? ['#e2ddd2', '#cfd6d8', '#dccbb4', '#d3c3b4'] : WALL_COM, r2);
+      const c1 = pick(lv === 6 ? ['#dfe4e4', '#c9d3d8', '#e6dfd2', '#b9c6cf'] : res ? (lv < 5 && G.oc && WALL_G[G.oc[i]]) || (late ? WALL_NEW : WALL_OLD) : late ? ['#e2ddd2', '#cfd6d8', '#dccbb4', '#d3c3b4'] : WALL_COM, r2);
       const c2 = pick(res ? name[0] === 'm' || lv >= 5 || name === 'r4b' ? ACC_NEW : lv >= 3 ? ROOF_CITY : ROOF_OLD : PAL.awning, (r * 7 + r2) % 1), k = lv >= 5 ? 1 : 0.95 + r2 * 0.1;
-      bmodel(name, cx, cz, rot, k, c1, c2);
+      const who = overlay === 'mahalle' && res && G.oc && G.oc[i];
+      if (who) bmodel(name, cx, cz, rot, k, GCOL[who], GCOL[who]); else if (paints(overlay)) bmodel(name, cx, cz, rot, k, '#cfcabd', '#a8a396'); else bmodel(name, cx, cz, rot, k, c1, c2);
     }
     for (const m of G.multi || []) drawMulti(m);
     findStacks();
@@ -585,10 +586,19 @@ export function createView(canvas, G0) {
     packBuildings();
   }
 
+  /* Eskiyen binanın boyası solar, kirlenir */
+  const agedC = new Map(), agedT = new THREE.Color(), agedG = new THREE.Color('#6f675a');
+  function aged(col, i) {
+    const w = (V.cache(G).wear || {})[i]; if (overlay === 'mahalle') return '#b9b4a6'; if (overlay === 'wear') return !w ? '#5fc06a' : w < 0.35 ? '#f0b13a' : w < 0.7 ? '#ee7a2c' : '#dd3b28'; if (!w) return col; const q = Math.ceil(w * 5), k = col + q; let r = agedC.get(k);
+    if (!r) { r = '#' + agedT.set(col).lerp(agedG, 0.15 + q * 0.09).getHexString(); agedC.set(k, r); } return r;
+  }
+  /* Mahalle dokusu: evin boyası içinde oturan gruba göre seçilir */
+  const WALL_G = { c: ['#e6cfa8', '#dcc79a', '#d9bd92', '#e9d7a8'], i: ['#c98f72', '#bf8a70', '#d1a585', '#c4a48c'], e: ['#ecd3a4', '#e6bf8a', '#efe3c8', '#e3cdb0'], o: ['#cfd8c4', '#d5dfdc', '#e6e6d6', '#c5d3d0'], v: ['#f8f4ea', '#f3ecdc', '#f1e6e0', '#eef0ee'] };
+
   /* Hizmet ve üretim binaları (1×1) */
   function drawService(i, sv) {
     const x = i % N, y = (i / N) | 0, cx = W(x), cz = W(y), rot = facing(i), r = V.hash2(x, y, 77);
-    if (SVC_MODEL[sv]) { const [k, a, b] = SVC_MODEL[sv]; bmodel(k, cx, cz, rot, 1, a, b); return; }
+    if (SVC_MODEL[sv]) { const [k, a, b] = SVC_MODEL[sv]; bmodel(k, cx, cz, rot, 1, aged(a, i), aged(b, i)); return; }
     if (sv === V.S_PIER) {      // kıyıya bakan yönü bul
       let d = [0, 1]; for (const [a, b] of DIRS) if (inMap(x + a, y + b) && G.t[(y + b) * N + x + a] !== V.T_WATER) { d = [a, b]; break; }
       bmodel('pier', cx, cz, Math.atan2(d[0], d[1]), 1, pick(['#7a3a2a', '#2f5a7a', '#3f6b4a'], r), '#fff');
@@ -601,7 +611,7 @@ export function createView(canvas, G0) {
   /* 2×2 yapılar: meydan, şantiye, tamamlanmış görev anıtları */
   function drawMulti(m) {
     const cx = m.x - N / 2 + (m.w || 2) / 2, cz = m.y - N / 2 + (m.h || 2) / 2;
-    if (BIG_MODEL[m.k]) { const [k, a, b] = BIG_MODEL[m.k]; bmodel(k, cx, cz, m.r ? Math.PI / 2 : 0, 1, a, b); return; }
+    if (BIG_MODEL[m.k]) { const [k, a, b] = BIG_MODEL[m.k]; const i = m.y * N + m.x; bmodel(k, cx, cz, m.r ? Math.PI / 2 : 0, 1, aged(a, i), aged(b, i)); return; }
     if (m.k === V.S_PSTATION || m.k === V.S_FSTATION) {      // peron raya bakar
       const R_ = (a, b) => inMap(a, b) && G.rl && G.rl[b * N + a], w = m.w || 2, h = m.h || 1, p = m.k === V.S_PSTATION; let n = 0;
       for (let k = 0; k < (m.r ? h : w); k++) n += m.r ? (R_(m.x + w, m.y + k) ? 1 : 0) - (R_(m.x - 1, m.y + k) ? 1 : 0) : (R_(m.x + k, m.y + h) ? 1 : 0) - (R_(m.x + k, m.y - 1) ? 1 : 0);
@@ -736,8 +746,10 @@ export function createView(canvas, G0) {
       }
     }).renderOrder = 3;
   }
+  const GCOL = { c: '#e3c03a', i: '#3f86d8', e: '#ef7f35', o: '#3db36a', v: '#b45ad6' };
   let overlay = null;
-  function setOverlay(kind) { overlay = kind; buildOverlay(); }
+  const paints = (k) => k === 'mahalle' || k === 'wear';      // bu katmanlar binaların kendisini boyar
+  function setOverlay(kind) { const re = overlay !== kind && (paints(overlay) || paints(kind)); overlay = kind; buildOverlay(); if (re) buildBuildings(); }
   function buildOverlay() {
     const c = V.cache(G), red = new THREE.Color(overlay === 'traffic' ? '#ff3b1f' : '#e0201a');
     const tint = new THREE.Color('#1f7fe0');   // her hizmet aynı, belirgin mavi: kapsam bir bakışta okunur
@@ -751,6 +763,26 @@ export function createView(canvas, G0) {
           if (g < 1) tmp.copy(lo).lerp(mid, (g - 0.3) / 0.7); else tmp.copy(mid).lerp(red, Math.min(1, (g - 1) / 0.6));
           const x = i % N, y = (i / N) | 0, x0 = x - N / 2, z0 = y - N / 2;
           q(x0, z0, x0 + 1, z0 + 1, 0.05, tmp.clone());
+        }
+        return;
+      }
+      if (overlay === 'mahalle') {      // evler oturan gruba, çizgiler mahalle sınırına
+        const Q = V.quarterMap(G), live = {}, col = {}, line = new THREE.Color('#fff6dc'); for (const g in GCOL) col[g] = new THREE.Color(GCOL[g]);
+        for (const i of c.zones[V.Z_RES]) if (G.pop[i] > 0) live[Q[i]] = (live[Q[i]] || 0) + G.pop[i];
+        for (let i = 0; i < N * N; i++) {
+          const x = i % N, y = (i / N) | 0, x0 = x - N / 2, z0 = y - N / 2, g = G.pop[i] > 0 && G.oc && G.oc[i];
+          if (g) q(x0, z0, x0 + 1, z0 + 1, 0.03, col[g]);
+          if (G.t[i] === V.T_ROCK) continue;
+          if (x < N - 1 && Q[i] !== Q[i + 1] && (live[Q[i]] || live[Q[i + 1]])) q(x0 + 0.94, z0, x0 + 1.06, z0 + 1, 0.06, line);
+          if (y < N - 1 && Q[i] !== Q[i + N] && (live[Q[i]] || live[Q[i + N]])) q(x0, z0 + 0.94, x0 + 1, z0 + 1.06, 0.06, line);
+        }
+        return;
+      }
+      if (overlay === 'wear') {
+        const ok = new THREE.Color('#3fbf5a'), mid = new THREE.Color('#f2a230');
+        for (let i = 0; i < N * N; i++) {
+          const k = V.CODE2KEY[G.sv[i]]; if (!k || G.sv[i] === V.S_GOV || !V.lifeOf(k)) continue; const m = V.multiAt(G, i), w = c.wear[m ? m.y * N + m.x : i] || 0;
+          const x0 = i % N - N / 2, z0 = ((i / N) | 0) - N / 2; q(x0, z0, x0 + 1, z0 + 1, 0.05, w ? mid.clone().lerp(red, w) : ok);
         }
         return;
       }
@@ -1007,7 +1039,7 @@ export function createView(canvas, G0) {
 
   resize(); syncAll(); placeCamera();
   return { setGame, syncAll, syncDay, syncBuild, frame, resize, tileAt, screenOf, pan, zoomAt, rotate, focus, setPreview, setOverlay, select, cam, renderer,
-    get overlay() { return overlay; }, setCycle: (v) => { dayCycle = v; }, setTime: (t) => { todFix = t; }, settle: () => { sky3(9); }, scene, camera, sunrise: () => { todFix = null; tod = 0.14; }, agents: () => agents, traffic: () => ({ cars: agents.length, folk: folk.length, near: near.length, at: (i) => agents.filter(g => g.i === i).length, carD, footD }), get trainCount() { return trains.length; }, tickTrains: stepTrain, trainInfo: () => trains.map(t => ({ s: +t.s.toFixed(1), len: t.len, dir: t.dir, wait: +t.wait.toFixed(1), kind: t.kind, dest: t.dest, at: t.at })), placeCamera };
+    get overlay() { return overlay; }, GCOL, get tod() { return todFix != null ? todFix : dayCycle ? tod : 0.3; }, hasTrains: () => trains.length > 0, setCycle: (v) => { dayCycle = v; }, setTime: (t) => { todFix = t; }, settle: () => { sky3(9); }, scene, camera, sunrise: () => { todFix = null; tod = 0.14; }, agents: () => agents, traffic: () => ({ cars: agents.length, folk: folk.length, near: near.length, at: (i) => agents.filter(g => g.i === i).length, carD, footD }), get trainCount() { return trains.length; }, tickTrains: stepTrain, trainInfo: () => trains.map(t => ({ s: +t.s.toFixed(1), len: t.len, dir: t.dir, wait: +t.wait.toFixed(1), kind: t.kind, dest: t.dest, at: t.at })), placeCamera };
 }
 
 /* Üçgen prizma çatı: x -0.5..0.5, y 0..1 (sırt), z -0.5..0.5 */

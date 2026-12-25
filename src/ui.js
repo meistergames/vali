@@ -235,6 +235,32 @@ function loadSlot(id) { try { const s = localStorage.getItem(SLOT(id)); const g 
 function deleteSlot(id) { try { localStorage.removeItem(SLOT(id)); } catch (e) { /* */ } writeIdx(readIdx().filter(x => x.id !== id)); }
 function loadSave() { migrateLegacy(); const l = readIdx().sort((a, b) => b.t - a.t); for (const m of l) { const g = loadSlot(m.id); if (g) return g; } return null; }
 
+/* Yedek: şehir tek bir dosya olur. Telefonda paylaşma penceresi (Dosyalar, Drive, e-posta), yoksa indirme */
+async function exportCity(g) {
+  if (!g || !g.gov) { toast('Önce Valilik binasını kur.'); return; }
+  const m = slotMeta(g), name = `Vali ${m.name} ${VL.yearOf(g)}.json`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^\w .-]/g, ''), text = VL.serialize(Object.assign({}, g, { name: m.name }));
+  try {
+    const f = new File([text], name, { type: 'application/json' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: name }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  toast('Yedek dosyası hazır: ' + name);
+}
+/* Dosyadan gelen şehir her zaman yeni bir kayıt olur, var olanın üstüne yazmaz */
+function importCity(text) {
+  let g = null; try { g = VL.deserialize(text); } catch (e) { /* başka dosya */ }
+  const n = g && g.N * g.N; if (!g || !g.gov || !g.grp || ![g.t, g.r, g.z, g.lv, g.pop, g.sv].every(a => Array.isArray(a) && a.length === n)) return { err: 'Bu dosya bir Vali yedeği değil.' };
+  if (readIdx().length >= MAX_SLOTS) return { err: `En çok ${MAX_SLOTS} şehir kaydedilebilir. Önce birini sil.` };
+  g.slot = newSlotId();
+  try { localStorage.setItem(SLOT(g.slot), VL.serialize(g)); writeIdx([slotMeta(g)].concat(readIdx())); } catch (e) { return { err: 'Telefonda kayıt yeri doldu: eski bir şehri sil.' }; }
+  return { g };
+}
+function pickCity(done) {
+  const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json,text/plain'; f.hidden = true; document.body.appendChild(f);
+  f.onchange = async () => { const x = f.files[0]; f.remove(); if (!x) return; const r = importCity(await x.text()); if (r.err) toast(r.err); else { toast('Şehir yüklendi.'); done(r.g); } };
+  f.click();
+}
+
 /* ---------- arayüz iskeleti ---------- */
 function buildChrome() {
   $('#tools').innerHTML = ['pan', 'gov', 'way', 'res', 'farm', 'com', 'svc', 'fun', 'ind', 'bulldoze', 'buy'].map(k =>
@@ -345,7 +371,7 @@ function updateHud(force) {
 
 /* ---------- paneller ---------- */
 /* Kapsama katmanları: bina seçmeden her hizmetin kapsamı tek, belirgin renkle (mavi) görünür; kapsam dışındaki evler kırmızı */
-const LAYERS = [['water', 'Su'], ['police', 'Asayiş'], ['fire', 'İtfaiye'], ['school', 'Eğitim'], ['clinic', 'Sağlık'], ['transit', 'Ulaşım'], ['square', 'Meydan'], ['fun', 'Eğlence'], ['traffic', 'Trafik']];
+const LAYERS = [['water', 'Su'], ['police', 'Asayiş'], ['fire', 'İtfaiye'], ['school', 'Eğitim'], ['clinic', 'Sağlık'], ['transit', 'Ulaşım'], ['square', 'Meydan'], ['fun', 'Eğlence'], ['traffic', 'Trafik'], ['mahalle', 'Mahalle'], ['wear', 'Eskime']];
 function renderLayers() {
   const bar = $('#layers .bar');
   $('#layBtn').classList.toggle('on', !!overlayPinned || !bar.hidden);
@@ -353,7 +379,8 @@ function renderLayers() {
   const tr = overlayPinned === 'traffic';
   bar.innerHTML = '<div class="chips">' + LAYERS.map(([k, n]) => `<button data-l="${k}" class="${overlayPinned === k ? 'on' : ''}">${n}</button>`).join('') + '</div>' +
     (overlayPinned ? (tr ? '<div class="leg"><span><b class="sw" style="background:#3fbf5a"></b>Akıcı</span><span><b class="sw" style="background:#f2c230"></b>Yoğun</span><span><b class="sw" style="background:#ff3b1f"></b>Tıkalı</span></div>'
-      : `<div class="leg"><span><b class="sw" style="background:#1f7fe0"></b>Kapsanıyor</span><span><b class="sw" style="background:#e0201a"></b>Kapsam dışı ev</span><span>Halkın %${Math.round(((VL.totals(G).cov || {})[overlayPinned] || 0) * 100)}’i</span></div>`) : '<div class="leg">Bir hizmet seç; kapsamı haritada görünür.</div>');
+      : overlayPinned === 'mahalle' ? `<div class="leg">${VL.GRP.map(g => `<span><b class="sw" style="background:${view.GCOL[g]}"></b>${GSHORT[g]}</span>`).join('')}</div>` : overlayPinned === 'wear' ? '<div class="leg"><span><b class="sw" style="background:#3fbf5a"></b>Sağlam</span><span><b class="sw" style="background:#f2a230"></b>Eskiyor</span><span><b class="sw" style="background:#e0201a"></b>Çok eski</span></div>'
+      : `<div class="leg"><span><b class="sw" style="background:#1f7fe0"></b>Kapsanıyor</span><span><b class="sw" style="background:#e0201a"></b>Kapsam dışı ev</span><span>Halkın %${Math.round(((VL.totals(G).cov || {})[overlayPinned] || 0) * 100)}’i</span></div>`) : '<div class="leg">Bir katman seç; haritada görünür.</div>');
   bar.onclick = (e) => { const b = e.target.closest('[data-l]'); if (!b) return; overlayPinned = overlayPinned === b.dataset.l ? false : b.dataset.l; setTool(tool); renderLayers(); };
 }
 let overlayPinned = false, cityTab = 'pop', budgetMonth = null, taxDrag = false;
@@ -363,7 +390,7 @@ function closePanel() { panelKind = null; $('#panel').hidden = true; $('#app').c
 function renderPanel() {
   const head = $('#panel h2'), body = $('#panel .body'), keep = body.scrollTop, same = body.dataset.kind === panelKind + (panelKind === 'city' ? cityTab : '');
   if (panelKind === 'budget') { head.textContent = 'Bütçe'; body.innerHTML = budgetHtml(); bindBudget(); }
-  else if (panelKind === 'city') { head.textContent = 'Şehir'; body.innerHTML = cityHtml(); body.querySelector('.tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { cityTab = b.dataset.tab; renderPanel(); } }; const j = $('#gJam'); if (j) j.onclick = () => { overlayPinned = overlayPinned === 'traffic' ? false : 'traffic'; setTool(tool); renderPanel(); }; bindAmbar((r) => { if (r.err) toast(r.err); updateHud(true); renderPanel(); }); bindFarm(); const rb = $('#gRoads'); if (rb) rb.onclick = () => { const r = VL.bulkRoad(G, true); if (r && r.err) toast(r.err); else { view.syncBuild(); toast('Yollar yükseltildi.'); } updateHud(true); renderPanel(); }; }
+  else if (panelKind === 'city') { head.textContent = 'Şehir'; body.innerHTML = cityHtml(); body.querySelector('.tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { cityTab = b.dataset.tab; renderPanel(); } }; const j = $('#gJam'); if (j) j.onclick = () => { overlayPinned = overlayPinned === 'traffic' ? false : 'traffic'; setTool(tool); renderPanel(); }; bindAmbar((r) => { if (r.err) toast(r.err); updateHud(true); renderPanel(); }); bindFarm(); bindRenew(); bindQuarters(); bindFerman(); const rb = $('#gRoads'); if (rb) rb.onclick = () => { const r = VL.bulkRoad(G, true); if (r && r.err) toast(r.err); else { view.syncBuild(); toast('Yollar yükseltildi.'); } updateHud(true); renderPanel(); }; }
   else if (panelKind === 'game') { head.textContent = 'Menü'; body.innerHTML = gameHtml(); bindGame(); }
   else if (panelKind === 'proj') {
     head.textContent = 'Görev ve kaynaklar'; body.innerHTML = projHtml(); const b = $('#gSite'); if (b) b.onclick = () => { closePanel(); setTool('site'); };
@@ -372,7 +399,7 @@ function renderPanel() {
     for (const x of document.querySelectorAll('[data-inv]')) x.onclick = () => done(VL.invest(G, x.dataset.inv));
     bindAmbar(done);
   }
-  else if (panelKind === 'tile') { const t = tileInfo(selected); head.textContent = t.title; body.innerHTML = t.html; bindFarm(); const b = $('#gUp'); if (b) b.onclick = () => { const r = VL.upgrade(G, selected); if (!r.done) toast(r.err); else { view.syncBuild(); updateHud(true); renderPanel(); } }; }
+  else if (panelKind === 'tile') { const t = tileInfo(selected); head.textContent = t.title; body.innerHTML = t.html; bindFarm(); bindRenew(); if ($('#gGoQ')) $('#gGoQ').onclick = () => { qOpen = +$('#gGoQ').dataset.q; cityTab = 'quart'; selected = -1; view.select(-1); panelKind = 'city'; renderPanel(); const el = document.querySelector(`.q[data-q="${qOpen}"]`); if (el) el.scrollIntoView({ block: 'start' }); }; const b = $('#gUp'); if (b) b.onclick = () => { const r = VL.upgrade(G, selected); if (!r.done) toast(r.err); else { Ses.fx('build'); view.syncBuild(); updateHud(true); renderPanel(); } }; }
   body.scrollTop = same ? keep : 0; body.dataset.kind = panelKind + (panelKind === 'city' ? cityTab : '');
 }
 
@@ -398,8 +425,9 @@ function budgetHtml() {
   ${row('Çiftçilerden vergi', v(i.taxC || 0))}${row('İşçilerden vergi', v(i.taxI || 0))}${row('Esnaf, eğitimli ve varlıklılardan', v((i.taxE || 0) + (i.taxO || 0) + (i.taxV || 0)))}${row('Ticaret vergisi', v(i.taxCom || 0))}${row('Gıda satışı', v(i.trade || 0))}${row('Kaynak satışı', v(i.sales || 0))}${row('Ziyaretçi geliri', v(i.tourism || 0))}${row('Hipodrom ve stadyum biletleri', v(i.tickets || 0))}${row('Fabrika ve teknopark geliri', v(i.factory || 0))}
   ${G.sat && G.sat.goods < 0.75 ? `<p class="note">Pazar doydu: imalat, kurulu gücün %${Math.round(G.sat.goods * 100)}’i kadar kazandırıyor. Nüfus ve bölge talebi arttıkça pazar büyür.</p>` : ''}
   <h3>Gider</h3>
-  ${row('Yol, ray ve set bakımı', v(-(e.roads || 0)))}${row('Köprüler', v(-(e.bridges || 0)))}${row('Valilik', v(-(e.gov || 0)))}${row('Hizmet binaları', v(-((e.services || 0) + (e.fountains || 0))))}${e.farm ? row('Tarım (sulama, gübre, makine)', v(-e.farm)) : ''}${e.city ? row('Şehir idaresi (temizlik, aydınlatma, memur)', v(-e.city)) : ''}${e.import ? row('Kaynak alımı', v(-e.import)) : ''}${e.loan ? row('Kredi taksiti', v(-e.loan)) : ''}
+  ${row('Yol, ray ve set bakımı', v(-(e.roads || 0)))}${row('Köprüler', v(-(e.bridges || 0)))}${row('Valilik', v(-(e.gov || 0)))}${row('Hizmet binaları', v(-((e.services || 0) + (e.fountains || 0))))}${e.farm ? row('Tarım (sulama, gübre, makine)', v(-e.farm)) : ''}${e.city ? row('Şehir idaresi (temizlik, aydınlatma, memur)', v(-e.city)) : ''}${e.import ? row('Kaynak alımı', v(-e.import)) : ''}${e.ferman ? row(VL.fermanWord(G) + ' giderleri', v(-e.ferman)) : ''}${e.renew ? row('Bina yenileme', v(-e.renew)) : ''}${e.loan ? row('Kredi taksiti', v(-e.loan)) : ''}${e.share ? row('Merkeze giden pay (%' + Math.round((L.share || 0) * 100) + ')', v(-e.share)) : ''}
   ${row('Aylık net', sgn(L.net || 0) + ' ', (L.net || 0) < 0 ? 'total neg' : 'total')}
+  ${L.share >= 0.005 ? '<p class="note">Merkez yalnızca ay fazla verince pay alır. Pay şehir büyüdükçe ve kişi başına kazancın yükseldikçe artar; fazla parayı hizmete, yenilemeye ve ' + VL.fermanWord(G).toLocaleLowerCase('tr') + 'lara harcarsan azalır.</p>' : ''}${VL.priceMul(G) > 1 ? row('İnşaat fiyatları', '×' + dec(VL.priceMul(G))) + '<p class="note">Büyüyen şehirde işçilik ve arsa pahalanır; her ocakta güncellenir.</p>' : ''}
   <h3>Vergi oranı <output id="taxOut">%${G.taxRate}</output></h3>
   <div class="taxrow"><button class="taxb" data-d="-1" aria-label="Azalt">−</button><input id="tax" type="range" min="0" max="${VL.B.maxTax}" step="1" value="${G.taxRate}"><button class="taxb" data-d="1" aria-label="Artır">+</button></div>
   <p class="note" id="taxNote">${taxNote()}</p>
@@ -451,7 +479,7 @@ function bindBudget() {
   const p = $('#loanPay'); if (p) p.onclick = () => done(VL.payLoan(G));
 }
 
-const FACTOR = { base: 'Temel', water: 'Su', jobs: 'İş', tax: 'Vergi', food: 'Gıda', market: 'Pazar', safety: 'Asayiş', health: 'Sağlık', edu: 'Eğitim', square: 'Meydan', fun: 'Eğlence', transit: 'Ulaşım', traffic: 'Trafik', power: 'Elektrik', waste: 'Çöp', army: 'Ordu', dirt: 'Maden tozu', event: 'Afet', gov: 'Valilik', expect: 'Beklenti', debt: 'Borç', req: 'Söz' };
+const FACTOR = { base: 'Temel', water: 'Su', jobs: 'İş', tax: 'Vergi', food: 'Gıda', market: 'Pazar', safety: 'Asayiş', health: 'Sağlık', edu: 'Eğitim', square: 'Meydan', fun: 'Eğlence', transit: 'Ulaşım', traffic: 'Trafik', power: 'Elektrik', waste: 'Çöp', army: 'Ordu', dirt: 'Kirlilik', event: 'Afet', near: 'Komşuluk', ferman: 'Ferman', gov: 'Valilik', expect: 'Beklenti', debt: 'Borç', req: 'Söz' };
 const GDESC = {
   c: 'Tarlalarda çalışır.',
   i: 'Ocak, maden, fabrika, liman ve hizmet binalarında çalışır.',
@@ -463,22 +491,24 @@ function cityHtml() {
   const T = VL.totals(G);
   const grp = (g, name, jobs) => {
     const n = G.grp[g] || 0, un = Math.max(0, n - jobs), f = G.hf[g] || {};
-    const fs = Object.keys(FACTOR).filter(k => f[k] != null && k !== 'base' && !(['debt', 'req', 'expect', 'event'].includes(k) && !f[k])).map(k => `<span class="chip ${f[k] < 0 ? 'neg' : f[k] > 0 ? 'pos' : ''}">${FACTOR[k]} ${f[k] > 0 ? '+' : ''}${f[k]}</span>`).join('');
+    const fs = Object.keys(FACTOR).filter(k => f[k] != null && k !== 'base' && !(['debt', 'req', 'expect', 'event', 'near', 'ferman'].includes(k) && !f[k])).map(k => `<span class="chip ${f[k] < 0 ? 'neg' : f[k] > 0 ? 'pos' : ''}">${FACTOR[k]} ${f[k] > 0 ? '+' : ''}${f[k]}</span>`).join('');
     return `<div class="grp"><div class="grp-h"><b>${name}</b><span>${fmt(n)} kişi</span><span class="mood">%${Math.round(G.hap[g] == null ? 60 : G.hap[g])}</span></div>
       <p class="note small">${GDESC[g]}</p>${row(g === 'v' ? 'Uygun konak ve apartman yeri' : 'Geçindiren iş', fmt(jobs))}${row(g === 'v' ? 'Yersiz' : 'İşsiz', fmt(un), un > 0 ? 'neg' : '')}${g !== 'v' && jobs > n ? row('Boş iş', fmt(jobs - n), 'pos') + `<p class="note small">Bu işler için göç bekleniyor: boş konut oldukça her ay yeni aileler gelir.</p>` : ''}
       <div class="chips">${fs || '<span class="note">Ay sonunda hesaplanır</span>'}</div></div>`;
   };
   const dem = (d) => d > 2 ? 'Yüksek' : d > 0 ? 'Var' : d > -6 ? 'Dengede' : 'Yok';
-  const tabs = [['pop', 'Nüfus'], ['prod', 'Üretim'], ['infra', 'Altyapı'], ['dem', 'Talep']];
+  const tabs = [['pop', 'Nüfus'], ['quart', 'Mahalle'], ['fer', VL.fermanWord(G)], ['prod', 'Üretim'], ['infra', 'Altyapı']];
   let h = `<div class="tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${k === cityTab ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-  if (cityTab === 'pop') h += row('Toplam nüfus', fmt(T.P)) + row('Ortalama memnuniyet', '%' + Math.round(VL.avgHap(G))) + ((G.hf.i || {}).expect < 0 ? `<p class="note small">Şehir büyüdükçe ve çağ ilerledikçe halk daha çok hizmet bekler (Beklenti ${G.hf.i.expect}).</p>` : '') + row('Boş konut', fmt(T.free)) +
+  const demHtml = `<h3>Talep</h3>${row('Konut', dem(T.dRes))}${row('Tarla', dem(T.dFarm))}${row('Ticaret', dem(T.dCom))}${row('Bölgenin talebi', T.outside ? fmt(G.reg) : 'Dış yol yok', T.outside ? '' : 'neg')}
+    <p class="note">Bölge talebi, çevredeki köy ve kasabaların ürünlerine ilgisidir. Memnun ve iyi bağlantılı bir şehirde zamanla artar.</p>`;
+  if (cityTab === 'pop') h += row('Toplam nüfus', fmt(T.P)) + row('Ortalama memnuniyet', '%' + Math.round(VL.avgHap(G))) + ((G.hf.i || {}).expect < 0 ? `<p class="note small">Şehir büyüdükçe ve çağ ilerledikçe halk daha çok hizmet bekler (Beklenti ${G.hf.i.expect}).</p>` : '') + row('Boş konut', fmt(T.free)) + demHtml + '<h3>Gruplar</h3>' +
     VL.GRP.filter(g => G.grp[g] || T.jobs[g]).map(g => grp(g, VL.GRP_NAME[g], T.jobs[g])).join('');
+  else if (cityTab === 'quart') h += quarterHtml();
+  else if (cityTab === 'fer') h += fermanHtml();
   else if (cityTab === 'prod') h += `<h3>Gıda (aylık)</h3>${row('Üretim', fmt(G.food.prod))}${T.fish ? row('Balık ve hayvancılık', fmt(T.fish)) : ''}${row('Tüketim', fmt(G.food.cons))}${row(G.food.net >= 0 ? 'Fazla (satılır)' : 'Açık', sgn(G.food.net), G.food.net < 0 ? 'neg' : '')}${farmHtml()}` + storeHtml();
   else if (cityTab === 'infra') h += (T.yr >= 1890 ? '<h3>Elektrik ve çöp</h3>' + row('Elektrik (üretim / tüketim)', fmt(T.pcap) + ' / ' + fmt(T.puse), T.power < 0.9 ? 'neg' : '') + row('Çöp toplama', '%' + Math.round(T.waste * 100), T.waste < 0.9 && T.yr >= 1900 ? 'neg' : '') : '<p class="note">Elektrik ve çöp 1890’dan sonra önem kazanır.</p>') +
     '<h3>Hizmet kapsamı (halkın yüzde kaçı)</h3>' + [['water', 'Su'], ['police', 'Asayiş'], ['fire', 'İtfaiye'], ['school', 'Eğitim'], ['clinic', 'Sağlık'], ['transit', 'Ulaşım'], ['square', 'Meydan'], ['fun', 'Eğlence']].map(([k, n]) => row(n, '%' + Math.round((T.cov[k] || 0) * 100), (T.cov[k] || 0) < 0.6 ? 'neg' : '')).join('') +
-    '<h3>Trafik</h3>' + row('Sıkışık yollar', '%' + Math.round(((G.tr || {}).jammed || 0) * 100), ((G.tr || {}).jammed || 0) > 0.15 ? 'neg' : '') + row('Trafikten etkilenen halk', '%' + Math.round(((G.tr || {}).pen || 0) * 100)) + `<button class="wide ${overlayPinned === 'traffic' ? 'on' : ''}" id="gJam">${ico('layers')} Trafik katmanı</button>${bulkHtml()}<p class="note">Şehir büyüdükçe yolculuklar uzar ve yollar dolar. Çözüm: yolları yükselt (Ulaşım › Yol yükselt: parke, asfalt, bulvar), ara yol aç, toplu taşıma ve metro kur. Otomobil 1910’dan sonra yayılır.</p>` + riskHtml();
-  else h += `<h3>Talep</h3>${row('Konut', dem(T.dRes))}${row('Tarla', dem(T.dFarm))}${row('Ticaret', dem(T.dCom))}${row('Bölgenin talebi', T.outside ? fmt(G.reg) : 'Dış yol yok', T.outside ? '' : 'neg')}
-    <p class="note">Bölge talebi, çevredeki köy ve kasabaların ürünlerine ilgisidir. Memnun ve iyi bağlantılı bir şehirde zamanla artar.</p>`;
+    '<h3>Trafik</h3>' + row('Sıkışık yollar', '%' + Math.round(((G.tr || {}).jammed || 0) * 100), ((G.tr || {}).jammed || 0) > 0.15 ? 'neg' : '') + row('Trafikten etkilenen halk', '%' + Math.round(((G.tr || {}).pen || 0) * 100)) + `<button class="wide ${overlayPinned === 'traffic' ? 'on' : ''}" id="gJam">${ico('layers')} Trafik katmanı</button>${bulkHtml()}<p class="note">Şehir büyüdükçe yolculuklar uzar ve yollar dolar. Çözüm: yolları yükselt (Ulaşım › Yol yükselt: parke, asfalt, bulvar), ara yol aç, toplu taşıma ve metro kur. Otomobil 1910’dan sonra yayılır.</p>` + renewHtml() + riskHtml();
   return h;
 }
 
@@ -505,7 +535,7 @@ function bindFarm() {
 function reqHtml() {
   const R = G.req; if (!R) return '';
   const [what, how] = VL.REQ[R.k], cv = VL.totals(G).cov[R.k] || 0, left = Math.max(0, Math.ceil((R.due - G.day) / 30));
-  return `<div class="grp"><div class="grp-h"><b>Halkın talebi</b><span class="mood">${left} ay</span></div><p class="note">${VL.GRP_NAME[R.g]} ${what} istiyor. ${how} kur; halkın %${Math.round(R.goal * 100)}’i kapsansın.</p>
+  return `<div class="grp"><div class="grp-h"><b>Halkın talebi</b><span class="mood">${left} ay</span></div><p class="note">${VL.GRP_NAME[R.g]} ${what} istiyor. ${how} kur; halkın en az %${Math.round(R.goal * 100)} kadarı kapsansın.${R.q != null ? ' En büyük eksik ' + esc(VL.quarterName(G, R.q)) + ' mahallesindeydi.' : ''}</p>
     <div class="bar"><span>Kapsam</span><i style="--f:${Math.min(1, cv / R.goal)}"></i><b>%${Math.round(cv * 100)} / %${Math.round(R.goal * 100)}</b></div><p class="note"><b>Ödül:</b> bağış, itibar +4 ve iki yıl memnuniyet. Karşılanmazsa itibar düşer.</p></div>`;
 }
 function karneHtml() {
@@ -576,7 +606,7 @@ function openFlyout(g, btn) {
     const yearLock = d && d.year && VL.lockYear(G) < d.year;
     const have = d && d.unique && VL.cache(G).cnt[k];
     const locked = have || yearLock || railLock || portLock || (d && d.minP && P < d.minP && !VL.freeBuild(G));
-    const cost = k === 'roadup' ? (() => { const g = VL.B.roadGrade.filter(x => x.year && x.year <= VL.lockYear(G)).pop(); return g ? g.name + ' · ' + g.cost + '/kare' : 'Parke taşı 1870'; })() : k === 'road' ? VL.B.cost.road + '/kare' : k === 'rail' ? VL.B.cost.rail + '/kare' : d.line ? d.cost + '/kare' : fmt(d.cost);
+    const cost = k === 'roadup' ? (() => { const g = VL.B.roadGrade.filter(x => x.year && x.year <= VL.lockYear(G)).pop(); return g ? g.name + ' · ' + fmt(VL.priceOf(G, g.cost)) + '/kare' : 'Parke taşı 1870'; })() : k === 'road' ? VL.priceOf(G, VL.B.cost.road) + '/kare' : k === 'rail' ? VL.priceOf(G, VL.B.cost.rail) + '/kare' : d.line ? VL.priceOf(G, d.cost) + '/kare' : fmt(VL.priceOf(G, d.cost));
     const resTxt = d && d.res ? Object.keys(d.res).map(r => ' + ' + d.res[r] + ' ' + VL.RES_NAME[r].toLocaleLowerCase('tr')).join('') : '';
     const sub = have ? 'Şehirde var' : locked ? (yearLock ? d.year + ' yılında açılır' : railLock ? 'Demiryolu görevinden sonra' : portLock ? 'Önce liman' : d.minP + ' nüfustan sonra') : cost + resTxt;
     return `<button data-tool="${k}" class="${k === tool ? 'on' : ''}" ${locked ? 'disabled' : ''}>${thumb(k)}<span><b>${TOOL_INFO[k].name}</b><small>${sub}</small></span></button>`;
@@ -620,11 +650,13 @@ function gameHtml() {
   <button class="wide ${autoOn() ? 'on' : ''}" id="gAuto">Alan çizerken otomatik sokak: ${autoOn() ? 'açık' : 'kapalı'}</button>
   <button class="wide ${G.opt && G.opt.disasters ? 'on' : ''}" id="gDis">Doğal afetler: ${G.opt && G.opt.disasters ? 'açık' : 'kapalı'}</button>
   <button class="wide ${G.opt && G.opt.night === false ? '' : 'on'}" id="gNight">Gece ve gündüz: ${G.opt && G.opt.night === false ? 'hep gündüz' : 'açık'}</button>
+  <h3>Ses</h3><label class="vol"><span>Müzik</span><input type="range" min="0" max="100" value="${Math.round(Ses.v.m * 100)}" data-vol="m"></label><label class="vol"><span>Şehir sesleri</span><input type="range" min="0" max="100" value="${Math.round(Ses.v.s * 100)}" data-vol="s"></label>
+  <h3>Yedek</h3><button class="wide" id="gExport">Bu şehri dosyaya kaydet</button><p class="note">Şehir yalnızca bu telefonda durur. Dosyayı sakla; ana menüde Kayıtlar › Dosyadan aç ile başka telefonda da geri yükleyebilirsin.</p>
   <button class="wide" id="gMenu">Ana menü</button>
   <p class="note">Oyun her ay ve uygulamadan çıkarken kendiliğinden kaydedilir.</p>
   <p class="note">Tek parmakla haritayı kaydır, iki parmakla yakınlaştır ve döndür. İnşa ederken iki noktaya dokun ya da basılı tutup sürükle, sonra ✓ ile onayla. Bilgisayarda sürükleyerek çiz, Enter ile onayla, sağ tıkla döndür.</p>
   ${cheatOpen() ? cheatHtml() : ''}
-  <p class="note small" id="gVer">Vali 0.16 · ${VL.dateText(G)}${G.hile ? ' · hileli şehir' : ''}</p>`;
+  <p class="note small" id="gVer">Vali 0.17 · ${VL.dateText(G)}${G.hile ? ' · hileli şehir' : ''}</p>`;
 }
 // Gizli hile kodları: sürüm yazısına 7 kez dokununca açılır, bir daha kapanmaz
 const cheatOpen = () => { try { return localStorage.getItem('vali.hile') === '1'; } catch (e) { return false; } };
@@ -643,7 +675,8 @@ function bindCheats() {
   document.querySelectorAll('[data-cheat]').forEach(b => { b.onclick = () => runCheat(b.dataset.cheat); });
 }
 function bindGame() {
-  bindCheats();
+  bindCheats(); $('#gExport').onclick = () => exportCity(G);
+  document.querySelectorAll('[data-vol]').forEach(r => { r.oninput = () => Ses.set(r.dataset.vol, +r.value / 100); r.onchange = () => { if (r.dataset.vol === 's') Ses.fx('coin'); }; });
   $('#gSave').onclick = () => { if (save()) toast('Kaydedildi.'); };
   $('#gName').onclick = () => { const n = prompt('Şehrin adı', G.name || MAP_NAME[G.map] || ''); if (n && n.trim()) { G.name = n.trim().slice(0, 24); save(); renderPanel(); } };
   if ($('#gFull')) $('#gFull').onclick = () => { fullscreen(!isFull()); setTimeout(renderPanel, 400); };
@@ -653,6 +686,68 @@ function bindGame() {
   $('#gNight').onclick = () => { G.opt = G.opt || {}; G.opt.night = G.opt.night === false; applyDay(); renderPanel(); };
   $('#gMenu').onclick = () => { save(); closePanel(); setSpeed(0); showMenu(!!readIdx().length); };
 }
+
+/* Eskime: yaş, ömür ve yenileme */
+function ageHtml(an, key, W) {
+  const L = VL.lifeOf(key), t = (G.yb || {})[an]; if (!L || t == null) return ''; const age = Math.floor((G.day - t) / 360);
+  return row('Yaşı', age + ' yıl' + (W ? ' · <span class="neg">eskidi</span>' : ' / ' + L));
+}
+function renewBtn(an, key, W) {
+  const c = VL.renewCost(G, an, key);
+  return `<button class="wide primary" id="gRenew" data-an="${an}" ${G.money < c ? 'disabled' : ''}>Yenile · ${fmt(c)}</button><p class="note neg">Bina eskidi: iş gücü %${Math.round((1 - VL.wOut(W)) * 100)} azaldı, bakımı %${Math.round((VL.wUp(W) - 1) * 100)} arttı.</p>`;
+}
+function renewHtml() {
+  const r = VL.renew(G), on = !!(G.opt && G.opt.renew);
+  return `<h3>Eskiyen binalar <span>${r.total ? r.total + ' bina' : 'yok'}</span></h3>` + (r.total ? `<button class="wide primary" id="gRenewAll" ${r.n ? '' : 'disabled'}>Hepsini yenile · ${r.n && r.n < r.total ? r.n + '/' : ''}${r.total} bina · ${fmt(r.n ? r.cost : r.full)}</button>` : '') +
+    `<button class="wide ${on ? 'on' : ''}" id="gAutoRenew">Kendiliğinden yenile: ${on ? 'açık' : 'kapalı'}</button><button class="wide ${overlayPinned === 'wear' ? 'on' : ''}" id="gWear">${ico('layers')} Eskime katmanı</button>
+    <p class="note">Binalar yaklaşık ${VL.B.wear.life} yıl sorunsuz çalışır, sonra yavaş yavaş verimi düşer ve bakımı artar; hiçbiri yıkılmaz. Yükseltilen bina da yenilenmiş olur. Kendiliğinden yenileme, hazinede bir aylık gider kaldığı sürece çalışır.</p>`;
+}
+function bindRenew() {
+  const go = (r) => { if (r && r.n) { toast(`${r.n} bina yenilendi: ${fmt(r.cost)}.`); Ses.fx('build'); view.syncBuild(); } updateHud(true); renderPanel(); };
+  if ($('#gRenew')) $('#gRenew').onclick = () => go(VL.renew(G, +$('#gRenew').dataset.an, true));
+  if ($('#gRenewAll')) $('#gRenewAll').onclick = () => go(VL.renew(G, null, true));
+  if ($('#gAutoRenew')) $('#gAutoRenew').onclick = () => { G.opt.renew = G.opt.renew ? 0 : 1; renderPanel(); };
+  if ($('#gWear')) $('#gWear').onclick = () => pinLayer('wear');
+}
+const pinLayer = (k) => { overlayPinned = overlayPinned === k ? false : k; setTool(tool); renderPanel(); };
+
+/* ---------- mahalle ve fermanlar ---------- */
+const GSHORT = { c: 'Çiftçi', i: 'İşçi', e: 'Esnaf', o: 'Eğitimli', v: 'Varlıklı' }, QCHAR = { c: 'Çiftçi mahallesi', i: 'İşçi mahallesi', e: 'Çarşı mahallesi', o: 'Okumuşlar mahallesi', v: 'Seçkin semt' };
+let qOpen = -1;
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mix = (q) => `<div class="mix">${VL.GRP.filter(g => q.g[g]).map(g => `<i style="flex:${q.g[g].n};background:${view.GCOL[g]}"></i>`).join('')}</div>`;
+const qChar = (q) => q.g[q.top].n / q.P >= 0.45 ? QCHAR[q.top] : 'Karışık mahalle';
+function quarterHtml() {
+  const L = VL.quarters(G);
+  if (!L.length) return '<p class="note">İlk evler kurulunca mahalleler burada görünür.</p>';
+  if (!L.some(q => q.id === qOpen)) qOpen = -1;
+  return `<button class="wide ${overlayPinned === 'mahalle' ? 'on' : ''}" id="gQ">${ico('layers')} Haritada göster</button><div class="gleg">${VL.GRP.map(g => `<span><i style="background:${view.GCOL[g]}"></i>${GSHORT[g]}</span>`).join('')}</div>` + L.map(q => {
+    const open = q.id === qOpen, bad = q.hap < 45;
+    let h = `<div class="grp q" data-q="${q.id}"><div class="grp-h"><b>${esc(q.name)}</b><span>${fmt(q.P)} kişi</span><span class="mood ${bad ? 'neg' : ''}">%${Math.round(q.hap)}</span></div>${mix(q)}<p class="note small">${qChar(q)}${q.lack.length ? ' · yakınma: ' + q.lack.slice(0, 3).map(k => FACTOR[k].toLocaleLowerCase('tr')).join(', ') : ''}</p>`;
+    if (open) h += VL.GRP.filter(g => q.g[g]).map(g => row(VL.GRP_NAME[g], `${fmt(q.g[g].n)} <small>%${Math.round(q.g[g].hap)} memnun</small>`)).join('') +
+      `<div class="chips">${Object.keys(FACTOR).filter(k => k !== 'base' && Math.round(q.f[k] || 0)).map(k => { const v = Math.round(q.f[k]); return `<span class="chip ${v < 0 ? 'neg' : 'pos'}">${FACTOR[k]} ${v > 0 ? '+' : ''}${v}</span>`; }).join('')}</div><button class="wide" data-qname="${q.id}">Adını değiştir</button>`;
+    return h + '</div>';
+  }).join('') + '<p class="note">Kim nereye yerleşir: varlıklılar temiz, meydanlı ve güvenli yere; esnaf çarşı yanına; eğitimliler okula, çiftçiler tarlaya yakın; işçiler kalan evlere. Fabrika ve işçi mahallesiyle iç içe kalan varlıklılar mutsuz olur. Memnun mahalle daha hızlı büyür.</p>';
+}
+function bindQuarters() {
+  if ($('#gQ')) $('#gQ').onclick = () => pinLayer('mahalle');
+  for (const b of document.querySelectorAll('[data-qname]')) b.onclick = (e) => { e.stopPropagation(); const id = +b.dataset.qname, n = prompt('Mahallenin adı', VL.quarterName(G, id)); if (n && n.trim()) { G.qn = G.qn || {}; G.qn[id] = n.trim().slice(0, 20); renderPanel(); } };
+  for (const b of document.querySelectorAll('.q[data-q]')) b.onclick = () => { const id = +b.dataset.q; qOpen = qOpen === id ? -1 : id; const q = VL.quarters(G).find(x => x.id === id); if (qOpen >= 0 && q) view.focus(q.y * G.N + q.x, Math.min(view.cam.dist, 26)); renderPanel(); };
+}
+function fermanHtml() {
+  const T = VL.totals(G), on = G.ferman || {}, n = Object.keys(on).length, cap = VL.fermanSlots(G), nx = VL.B.itibarSlots[cap], y = VL.lockYear(G), W = VL.fermanWord(G);
+  const all = Object.keys(VL.FERMAN).filter(k => VL.FERMAN[k].year - y <= 30).sort((a, b) => VL.has(G, b) - VL.has(G, a) || (VL.FERMAN[a].year > y) - (VL.FERMAN[b].year > y));
+  const eff = (d) => VL.GRP.filter(g => d.hap[g]).map(g => `<span class="chip ${d.hap[g] < 0 ? 'neg' : 'pos'}">${GSHORT[g]} ${d.hap[g] > 0 ? '+' : ''}${d.hap[g]}</span>`).join('');
+  return `<p class="lead">Şehir geneli kararların. Yürürlükte <b>${n} / ${cap}</b>${nx ? `; bir tane daha için itibar ${nx} (şimdi ${G.itibar})` : ''}.</p>` + all.map(k => {
+    const d = VL.FERMAN[k], act = VL.has(G, k), lock = d.year > y, c = VL.fermanCost(G, T, k), inc = (G.last || {}).inc || {};
+    const lose = k === 'pazar' ? ((inc.taxE || 0) + (inc.taxCom || 0)) * (act ? 1 / d.cut - 1 : 1 - d.cut) : k === 'sanayi' ? (inc.factory || 0) * (act ? 1 / d.goods - 1 : 1 - d.goods) : 0;
+    const gainV = k === 'luks' ? (inc.taxV || 0) * (act ? 1 - 1 / d.tax : d.tax - 1) : 0;
+    const money = c ? '−' + fmt(c) + '/ay' : lose ? '≈−' + fmt(lose) + '/ay' : gainV ? '≈+' + fmt(gainV) + '/ay' : '';
+    return `<div class="grp fer ${act ? 'act' : ''}"><div class="grp-h"><b>${d.name}</b><span class="mood">${lock ? d.year : money}</span></div><p class="note small"><span class="pos">+</span> ${d.plus}<br><span class="neg">−</span> ${d.minus}</p><div class="chips">${eff(d)}</div>
+      ${lock ? '' : `<button class="wide ${act ? '' : 'primary'}" data-fer="${k}" ${!act && n >= cap ? 'disabled' : ''}>${act ? 'Kaldır' + (G.day - on[k] < 360 ? ' (itibar −3)' : '') : 'İlan et'}</button>`}</div>`;
+  }).join('') + `<p class="note">${W} istediğin zaman kaldırılabilir; ilk yıl dolmadan vazgeçersen itibar 3 düşer. Giderler Bütçe'de görünür.</p>`;
+}
+function bindFerman() { for (const b of document.querySelectorAll('[data-fer]')) b.onclick = () => { const r = VL.ferman(G, b.dataset.fer); toast(r.err || r.text); if (r.done) Ses.fx(r.on ? 'decree' : 'tap'); updateHud(true); renderPanel(); }; }
 
 function tileInfo(i) {
   const N = G.N, c = VL.cache(G), x = i % N, y = (i / N) | 0;
@@ -672,42 +767,43 @@ function tileInfo(i) {
   if (key && VL.SVD[key]) {
     const d = VL.SVD[key];
     const served = (d.w || 1) > 1 || d.onWater ? true : c.served[i];
-    const up = VL.upInfo(G, i);
+    const up = VL.upInfo(G, i), mt = VL.multiAt(G, i), an = mt ? mt.y * N + mt.x : i, W = VL.wearOf(G, an, key), M = (up ? up.mul : 1) * VL.wOut(W);
     let h = row('Yola bağlı', yes(served));
-    if (up) h += row('Seviye', up.lv + ' / ' + up.max) + (up.lv > 1 ? row('Üretim çarpanı', '×' + up.mul) : '');
-    if (d.radius) h += row('Etki yarıçapı', Math.round(d.radius * VL.RADM[up ? up.lv : 1]) + ' kare');
-    if (d.route) { const n = c.stopLink[i] || 0; h += row('Hat menzili', Math.round(d.route * VL.RADM[up ? up.lv : 1]) + ' kare') + row('Bağlı durak', n ? n : '<span class="neg">Yok</span>'); if (!n) h += `<p class="note neg">Tek başına durak işe yaramaz: aynı yol ağında ${Math.round(d.route * VL.RADM[up ? up.lv : 1])} kare içine ikinci bir ${d.name.toLocaleLowerCase('tr')} kur.</p>`; }
+    if (up) h += row('Seviye', up.lv + ' / ' + up.max) + (up.lv > 1 ? row('Üretim çarpanı', '×' + dec(M)) : '');
+    if (d.radius) h += row('Etki yarıçapı', Math.round(d.radius * VL.RADM[up ? up.lv : 1] * VL.wRad(W)) + ' kare');
+    if (d.route) { const n = c.stopLink[i] || 0; h += row('Hat menzili', Math.round(d.route * VL.RADM[up ? up.lv : 1] * VL.wRad(W)) + ' kare') + row('Bağlı durak', n ? n : '<span class="neg">Yok</span>'); if (!n) h += `<p class="note neg">Tek başına durak işe yaramaz: aynı yol ağında ${Math.round(d.route * VL.RADM[up ? up.lv : 1] * VL.wRad(W))} kare içine ikinci bir ${d.name.toLocaleLowerCase('tr')} kur.</p>`; }
     if (d.jobs) h += staffRows(Math.round(d.jobs * (up ? up.jmul : 1)), d.edu ? 'o' : 'i', served, i);
-    if (key === 'depo') h += row('Ambara ek', '+' + fmt(VL.B.depoCap * (up ? up.mul : 1)) + ' / kaynak') + row('Ambar sınırı', fmt(VL.stockCap(G)));
-    if (d.use) { h += row('Hammadde', Object.keys(d.use).map(r => d.use[r] * (up ? up.mul : 1) + ' ' + VL.RES_NAME[r].toLocaleLowerCase('tr')).join(', ') + '/ay'); if (Object.keys(d.use).some(r => (G.res[r] || 0) < d.use[r])) h += '<p class="note neg">Ambarda hammadde az: Bütçe › Kaynak alımından aylık alım belirle.</p>'; }
-    if (d.com) h += row('Esnafa iş', Math.round(d.com * (up ? up.mul : 1)));
-    if (d.inc) h += row('Gelir', '≈' + fmt(d.inc * (up ? up.mul : 1)) + '/ay');
+    if (key === 'depo') h += row('Ambara ek', '+' + fmt(VL.B.depoCap * M) + ' / kaynak') + row('Ambar sınırı', fmt(VL.stockCap(G)));
+    if (d.use) { h += row('Hammadde', Object.keys(d.use).map(r => d.use[r] * M + ' ' + VL.RES_NAME[r].toLocaleLowerCase('tr')).join(', ') + '/ay'); if (Object.keys(d.use).some(r => (G.res[r] || 0) < d.use[r])) h += '<p class="note neg">Ambarda hammadde az: Bütçe › Kaynak alımından aylık alım belirle.</p>'; }
+    if (d.com) h += row('Esnafa iş', Math.round(d.com * M));
+    if (d.inc) h += row('Gelir', '≈' + fmt(d.inc * M) + '/ay');
     if (d.tour) h += row('Ziyaretçi geliri', '≈' + fmt(d.tour[0] + G.reg * d.tour[1]) + '/ay');
     if (key === 'han') h += row('Ziyaretçi geliri', '≈12/ay') + row('Bölge talebine', '+1/ay');
     if (key === 'saha') h += row('Bilet geliri', '≈' + fmt(20 + Math.sqrt(VL.totals(G).P) * 0.8) + '/ay');
-    if (key === 'ranch') h += row('Aylık gıda', fmt(VL.B.ranchFood * (up ? up.mul : 1)));
-    if (key === 'power') h += row('Elektrik', fmt(VL.B.power.plant * (up ? up.mul : 1)) + ' birim') + row('Kömür tüketimi', fmt(VL.B.power.coal * (up ? up.mul : 1)) + '/ay' + (G.flags.noCoal ? ' · <span class="neg">kömür yok</span>' : ''));
-    if (key === 'hydro') h += row('Elektrik', fmt(VL.B.power.hydro * (up ? up.mul : 1)) + ' birim');
+    if (key === 'ranch') h += row('Aylık gıda', fmt(VL.B.ranchFood * M));
+    if (key === 'power') h += row('Elektrik', fmt(VL.B.power.plant * M) + ' birim') + row('Kömür tüketimi', fmt(VL.B.power.coal * M) + '/ay' + (G.flags.noCoal ? ' · <span class="neg">kömür yok</span>' : ''));
+    if (key === 'hydro') h += row('Elektrik', fmt(VL.B.power.hydro * M) + ' birim');
     const PW = { gas: 2000, nuclear: 6000, solar: 1500, wind: 450, fusion: 25000 };
-    if (PW[key]) h += row('Elektrik', fmt(PW[key] * (up ? up.mul : 1)) + ' birim');
-    if (key === 'vfarm') h += row('Aylık gıda', fmt(600 * (up ? up.mul : 1)));
-    if (key === 'recycle') h += row('Kapasite', fmt(7000 * (up ? up.mul : 1)) + ' kişi');
-    if (key === 'tech') h += row('Gelir', '≈' + fmt(500 * (up ? up.mul : 1)) + '/ay');
-    if (key === 'factory') h += row('Gelir', '≈' + fmt(VL.B.factory.income * (up ? up.mul : 1)) + '/ay') + row('Elektrik tüketimi', fmt(VL.B.power.factoryUse * (up ? up.mul : 1)) + ' birim');
-    if (key === 'dump') h += row('Kapasite', fmt(VL.B.dumpCap * (up ? up.mul : 1)) + ' kişi');
+    if (PW[key]) h += row('Elektrik', fmt(PW[key] * M) + ' birim');
+    if (key === 'vfarm') h += row('Aylık gıda', fmt(600 * M));
+    if (key === 'recycle') h += row('Kapasite', fmt(7000 * M) + ' kişi');
+    if (key === 'tech') h += row('Gelir', '≈' + fmt(500 * M) + '/ay');
+    if (key === 'factory') h += row('Gelir', '≈' + fmt(VL.B.factory.income * M) + '/ay') + row('Elektrik tüketimi', fmt(VL.B.power.factoryUse * M) + ' birim');
+    if (key === 'dump') h += row('Kapasite', fmt(VL.B.dumpCap * M) + ' kişi');
     if (key === 'pier') h += row('Aylık balık', VL.B.pierFood + ' gıda');
     if (key === 'mill') h += row('Tarla verimi', '+%' + Math.round(VL.B.millBoost * 100));
     if (key === 'hippo') { const one = VL.hippoIncome(G, { hippos: served ? 1 : 0 }, VL.totals(G).P); h += row('Bilet geliri', '≈' + fmt(one) + '/ay') + row('Büyük yarış (Mayıs)', '≈' + fmt(one * VL.B.hippo.raceMul)); }
-    if (d.upkeep) h += row('Aylık gider', fmt(d.upkeep * (up ? up.lv : 1)));
+    if (d.upkeep) h += row('Aylık gider', fmt(d.upkeep * (up ? up.lv : 1) * VL.wUp(W)));
     if (d.out) {
       const f = served ? VL.resourceFactor(G, i, d.need) : 0;
-      h += row('Üretim', `≈${Math.round(d.rate * f * (up ? up.mul : 1))} ${VL.RES_NAME[d.out].toLocaleLowerCase('tr')}/ay`) + row('Ambarda', fmt(G.res[d.out]));
+      h += row('Üretim', `≈${Math.round(d.rate * f * M)} ${VL.RES_NAME[d.out].toLocaleLowerCase('tr')}/ay`) + row('Ambarda', fmt(G.res[d.out]));
       const rail = (c.ind.find(b => b.i === i) || {}).rail;
       h += row('Demiryoluyla satış', rail ? 'Var' : '<span class="neg">Yok</span>');
       h += '<p class="note">Tam üretim için yeterince işçi gerekir. Yakınındaki evler toz ve gürültüden dolayı büyüyemez. Raya ya da yük istasyonuna yakın olursa malı daha pahalıya satılır.</p>';
     }
-    h += `<p class="note">${TOOL_INFO[key].tip}</p>`;
+    h += `<p class="note">${TOOL_INFO[key].tip}</p>` + ageHtml(an, key, W);
     if (up && up.lv < up.max) h = `<button class="wide primary" id="gUp" ${G.money < up.cost ? 'disabled' : ''}>Seviye ${up.lv + 1}'e yükselt · ${fmt(up.cost)}</button><p class="note">${d.out || key === 'ranch' || key === 'power' || key === 'hydro' || key === 'gas' || key === 'factory' ? 'Üretim ×' + up.nextMul : key === 'dump' ? 'Kapasite ×' + up.nextMul : d.radius ? 'Etki yarıçapı ' + Math.round(d.radius * VL.RADM[up.lv + 1]) + ' kare' : d.route ? 'Hat menzili ' + Math.round(d.route * VL.RADM[up.lv + 1]) + ' kare' : 'Üretim ×' + up.nextMul} olur; daha çok işçi ister, gideri artar.</p>` + h;
+    if (W) h = renewBtn(an, key, W) + h;
     return { title: d.name + (up && up.lv > 1 ? ' · seviye ' + up.lv : ''), html: h };
   }
   const mk = G.mark && G.mark[i];
@@ -720,7 +816,7 @@ function tileInfo(i) {
     if (G.r[i] === 3) return { title: 'Otoyol', html: `${row('Şehre bağlı', yes(c.motorOut))}<p class="note">Komşu şehirlere giden otoyol. Şehrin yollarını buraya bağla; bağlanınca bölge talebi her ay çok daha hızlı artar.</p>` };
     if (G.r[i] === 2) return { title: 'Dış yol', html: '<p class="note">Kasabaya göçmenler ve tüccarlar bu yoldan gelir. Şehrin yol ağını buraya bağla.</p>' };
     const gr = VL.B.roadGrade[(G.rq && G.rq[i]) || 0], nx = VL.B.roadGrade[((G.rq && G.rq[i]) || 0) + 1];
-    return { title: t === VL.T_WATER ? 'Köprü' : t === VL.T_ROCK ? 'Tünel' : gr.name, html: `${row('Sınıf', gr.name)}${row('Kapasite', '×' + gr.cap)}${row('Aylık bakım', fmt(t === VL.T_WATER ? VL.B.upkeep.bridge : VL.B.upkeep.road * gr.up))}${nx ? `<p class="note">${VL.yearOf(G) >= nx.year ? 'Ulaşım › Yol yükselt ile ' + nx.name.toLocaleLowerCase('tr') + ' yapılabilir (' + nx.cost + '/kare).' : nx.name + ' ' + nx.year + ' yılında açılır.'}</p>` : ''}${row('Ağa bağlı', yes(c.net[i]))}${c.net[i] ? row('Trafik yoğunluğu', jamText(i)) : ''}${c.line[i] ? row('Toplu taşıma hattı', 'Var') : ''}` };
+    return { title: t === VL.T_WATER ? 'Köprü' : t === VL.T_ROCK ? 'Tünel' : gr.name, html: `${row('Sınıf', gr.name)}${row('Kapasite', '×' + gr.cap)}${row('Aylık bakım', fmt(t === VL.T_WATER ? VL.B.upkeep.bridge : VL.B.upkeep.road * gr.up))}${nx ? `<p class="note">${VL.yearOf(G) >= nx.year ? 'Ulaşım › Yol yükselt ile ' + nx.name.toLocaleLowerCase('tr') + ' yapılabilir (' + fmt(VL.priceOf(G, nx.cost)) + '/kare).' : nx.name + ' ' + nx.year + ' yılında açılır.'}</p>` : ''}${row('Ağa bağlı', yes(c.net[i]))}${c.net[i] ? row('Trafik yoğunluğu', jamText(i)) : ''}${c.line[i] ? row('Toplu taşıma hattı', 'Var') : ''}` };
   }
   if (z) {
     const building = lv > 0 && G.pg[i] < 1, name = lv ? LV_NAME[z][lv] : ZONE_NAME[z];
@@ -729,6 +825,7 @@ function tileInfo(i) {
     if (z === VL.Z_RES) {
       const cap = VL.B.resCap[building ? lv - 1 : lv];
       h += row('Sakin', `${G.pop[i]} / ${cap}`) + row('Su', yes(c.water[i]));
+      if (G.pop[i]) { const lv5 = VL.living(G, c), q = VL.quarters(G).find(x => x.id === VL.quarterOf(G, i)); h += row('Oturanlar', VL.GRP.filter(g => lv5[g][i]).map(g => lv5[g][i] + ' ' + GSHORT[g].toLocaleLowerCase('tr')).join(', ')) + (q ? row(esc(q.name) + ' mahallesi', '%' + Math.round(q.hap) + ' memnun', q.hap < 45 ? 'neg' : '') + `<button class="wide" id="gGoQ" data-q="${q.id}">Mahalleyi aç</button>` : ''); }
       if (!lv) h += '<p class="note">Konut talebi olduğunda ev yapılır.</p>';
       else if (lv === 1 && !c.water[i]) h += '<p class="note">Büyümesi için yakınına çeşme gerekir.</p>';
       else if (lv === 2) h += '<p class="note">Konağa dönüşmesi için su, yakında ticaret ve memnun halk gerekir.</p>';
@@ -759,7 +856,7 @@ function toast(text) {
 }
 function drainMessages() {
   let month = false;
-  for (const m of G.msgs) { if (m.k === 'month') { month = true; continue; } toast(m.text); (G.log = G.log || []).push({ t: VL.dateText(G), x: m.text }); }
+  for (const m of G.msgs) { if (m.k === 'month') { month = true; continue; } toast(m.text); Ses.fx({ fire: 'alarm', flood: 'alarm', plague: 'alarm', debt: 'no', projDone: 'done', karne: 'done', pop: 'coin', proj: 'decree' }[m.k] || 'note'); (G.log = G.log || []).push({ t: VL.dateText(G), x: m.text }); }
   if (G.log && G.log.length > 30) G.log.splice(0, G.log.length - 30);
   G.msgs.length = 0;
   if (month) { save(); showHint(); }
@@ -908,8 +1005,8 @@ function confirmPlan() {
   if (q.roads.length) VL.apply(G, 'road', q.roads);
   const skip = new Set(q.roads), r = VL.apply(G, t, q.roads.length ? paintCells(a, b).filter(i => !skip.has(i)) : paintCells(a, b));
   clearPlan();
-  if (!r.done) { toast(r.err); return; }
-  view.syncBuild(); drainMessages();
+  if (!r.done) { toast(r.err); Ses.fx('no'); return; }
+  Ses.fx(t === 'bulldoze' ? 'raze' : t === 'buy' ? 'coin' : 'build'); view.syncBuild(); drainMessages();
   if (t === 'gov') { setTool('road'); setSpeed(1); }
   updateHud(true); showHint();
 }
@@ -967,7 +1064,7 @@ function showMenu(hasSave) {
       <div class="menu-actions">
         ${hasSave ? '<button class="primary" id="mCont">Devam et</button>' : ''}
         <button class="${hasSave ? '' : 'primary'}" id="mNew">Yeni şehir</button>
-        ${hasSave ? '<button id="mLoad">Kayıtlar</button>' : ''}
+        <button id="mLoad">Kayıtlar</button>
       </div>
     </div>
     <div class="sheet saves" hidden></div>
@@ -983,16 +1080,18 @@ function showMenu(hasSave) {
   const list = () => {
     migrateLegacy();
     const box = m.querySelector('.saves'), l = readIdx().sort((a, b) => b.t - a.t);
-    box.innerHTML = `<div class="sheet-h"><button class="back" data-act="back">Geri</button><h2>Kayıtlı şehirler</h2><span>${l.length} / ${MAX_SLOTS}</span></div>` + (l.length ? l.map(x => `<div class="slot" data-id="${x.id}">
+    box.innerHTML = `<div class="sheet-h"><button class="back" data-act="back">Geri</button><h2>Kayıtlı şehirler</h2><button class="back" data-act="file">Dosyadan aç</button><span>${l.length} / ${MAX_SLOTS}</span></div>` + (l.length ? l.map(x => `<div class="slot" data-id="${x.id}">
       <canvas></canvas><span><b>${(x.name || 'Şehir').replace(/</g, '&lt;')}</b><small>${MAP_NAME[x.map] || ''} · ${x.date} · ${fmt(x.pop || 0)} kişi</small></span>
-      <button class="go" data-act="open">Aç</button><button class="del" data-act="del" aria-label="Sil">${ico('close')}</button></div>`).join('') : '<p class="note">Kayıtlı şehir yok.</p>');
+      <button class="back" data-act="out">Yedekle</button><button class="go" data-act="open">Aç</button><button class="del" data-act="del" aria-label="Sil">${ico('close')}</button></div>`).join('') : '<p class="note">Kayıtlı şehir yok.</p>');
     box.querySelectorAll('.slot').forEach((el, n) => setTimeout(() => { const g = loadSlot(el.dataset.id), c = el.querySelector('canvas'); if (g && c) drawMini(c, g); }, 30 + n * 60));
   };
-  if (hasSave) $('#mLoad').onclick = () => { list(); pane('saves'); };
+  $('#mLoad').onclick = () => { list(); pane('saves'); };
   m.querySelector('.saves').onclick = (e) => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const row = b.closest('.slot'), id = row && row.dataset.id;
     if (b.dataset.act === 'back') { pane(''); return; }
+    if (b.dataset.act === 'file') { pickCity(() => { list(); }); return; }
+    if (b.dataset.act === 'out') { const g = loadSlot(id); if (g) exportCity(g); return; }
     if (b.dataset.act === 'open') { const g = loadSlot(id); if (g) { fullscreen(true); startGame(g); } else toast('Bu kayıt açılamadı.'); return; }
     if (b.dataset.act === 'del') {
       if (b.dataset.sure) { deleteSlot(id); if (G && G.slot === id) G.slot = null; list(); if (!readIdx().length) showMenu(false); }
@@ -1024,6 +1123,26 @@ function fullscreen(on) {
   } catch (e) { /* izin verilmezse sorun değil */ }
 }
 
+/* Mahalle katmanı açıkken adlar haritanın üstünde durur; dokununca mahallenin sayfası açılır */
+let qlT = 9, qlL = [];
+function quarterLabels(dt) {
+  const box = $('#qlab'), on = view.overlay === 'mahalle' && $('#menu').hidden; if (box.hidden === on) { box.hidden = !on; qlT = 9; } if (!on) return;
+  qlT += dt; if (qlT > 1) { qlT = 0; qlL = VL.quarters(G).filter(q => q.P >= 20).slice(0, 18); box.innerHTML = qlL.map(q => `<button data-q="${q.id}"><b>${esc(q.name)}</b><span class="${q.hap < 45 ? 'neg' : ''}">%${Math.round(q.hap)}</span></button>`).join(''); }
+  qlL.forEach((q, n) => { const p = view.screenOf(q.y * G.N + q.x), el = box.children[n]; if (el) el.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-100%)`; });
+}
+$('#qlab').onclick = (e) => { const b = e.target.closest('[data-q]'); if (!b) return; qOpen = +b.dataset.q; cityTab = 'quart'; panelKind = 'city'; renderPanel(); $('#panel').hidden = false; $('#app').classList.add('with-panel'); const el = document.querySelector(`.q[data-q="${qOpen}"]`); if (el) el.scrollIntoView({ block: 'start' }); };
+/* Kameranın baktığı yerde ne var: sesler buna göre açılır */
+function soundScene() {
+  const N = G.N, cam = view.cam, R = Math.max(4, Math.min(12, cam.dist * 0.35)) | 0, x0 = Math.round(cam.tx + N / 2), y0 = Math.round(cam.tz + N / 2), c = VL.cache(G), o = { home: 0, shop: 0, farm: 0, tree: 0, water: 0, road: 0, rail: 0, works: 0, jam: 0 }; let n = 0;
+  for (let y = y0 - R; y <= y0 + R; y++) for (let x = x0 - R; x <= x0 + R; x++) {
+    if (x < 0 || y < 0 || x >= N || y >= N) continue; const i = y * N + x; n++;
+    if (G.t[i] === VL.T_WATER) o.water++; else if (G.t[i] === VL.T_FOREST) o.tree++; if (G.z[i] && G.lv[i]) { if (G.pg[i] < 1) o.works++; if (G.z[i] === VL.Z_RES) o.home++; else if (G.z[i] === VL.Z_COM) o.shop += G.lv[i]; else o.farm++; }
+    if (G.r[i]) { o.road++; o.jam += (c.jam && c.jam[i]) || 0; } if (G.rl[i]) o.rail++; if (G.sv[i] === VL.S_SITE) o.works++;
+  }
+  const run = $('#menu').hidden && speed > 0, k = (v, f) => Math.min(1, v / Math.max(1, n) * f), menu = !$('#menu').hidden;
+  return { on: run, music: run || menu || !G.gov, year: VL.yearOf(G), month: VL.dateOf(G).month + 1, tod: view.tod, dist: cam.dist, home: k(o.home, 4), shop: k(o.shop, 6), farm: k(o.farm, 4), tree: k(o.tree, 4), water: k(o.water, 3), road: k(o.road, 3), rail: k(o.rail, 20), works: o.works, jam: o.road ? o.jam / o.road : 0, train: view.hasTrains() };
+}
+
 /* ---------- oyun döngüsü ---------- */
 let lastT = 0;
 function loop(t) {
@@ -1038,6 +1157,8 @@ function loop(t) {
   }
   if (!$('#menu').hidden) view.rotate(dt * 0.04);   // menü arkasında harita yavaşça döner
   if (plan) placePlanBar();
+  quarterLabels(dt);
+  Ses.tick(dt, soundScene);
   view.frame(dt, $('#menu').hidden ? mul : 0.6);
   requestAnimationFrame(loop);
 }
@@ -1046,7 +1167,7 @@ function loop(t) {
 self.__vali = {
   G: () => G, view: () => view, setTool, setSpeed, startGame, inspect, save, togglePanel,
   step(n) { for (let k = 0; k < n; k++) VL.step(G); view.syncDay(); view.syncBuild(); drainMessages(); updateHud(true); },
-  plan: () => plan, confirmPlan, tapBuild, THUMBS, TCOL,
+  plan: () => plan, importCity, exportCity, Ses, soundScene, pinLayer, tab: (k) => { cityTab = k; panelKind = 'city'; renderPanel(); $('#panel').hidden = false; $('#app').classList.add('with-panel'); }, confirmPlan, tapBuild, THUMBS, TCOL,
   paint(t, cells) { const r = VL.apply(G, t, cells); view.syncBuild(); drainMessages(); updateHud(true); showHint(); return r; },
 };
 

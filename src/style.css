@@ -235,3 +235,11 @@ button.wide.on{background:var(--accent);color:var(--on)}
 
 .cheats .wide{text-align:left} .cheats b{color:var(--accent);margin-right:6px}
 #gVer{padding:10px 0;user-select:none;-webkit-user-select:none}
+/* mahalle, ferman, ses */
+.mix{display:flex;height:9px;border-radius:5px;overflow:hidden;margin:2px 0 4px;gap:1px} .mix i{min-width:2px}
+.gleg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--ink2);margin:8px 2px 0} .gleg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.grp.q{cursor:pointer} .grp-h .mood.neg{color:var(--neg)} .grp.fer.act{box-shadow:inset 0 0 0 1.5px var(--accent)} .grp.fer .note{margin:2px 0 0;line-height:1.4}
+.vol{display:grid;grid-template-columns:104px 1fr;align-items:center;gap:10px;font-size:13px;margin:8px 0} .vol input{width:100%}
+#qlab{position:absolute;inset:0;pointer-events:none;overflow:hidden} #qlab[hidden]{display:none}
+#qlab button{position:absolute;left:0;top:0;pointer-events:auto;display:flex;gap:6px;align-items:baseline;padding:3px 9px;border-radius:999px;background:var(--bg);font-size:12.5px;white-space:nowrap;will-change:transform} #qlab span{color:var(--accent);font-weight:700;font-size:12px} #qlab span.neg{color:var(--neg)}
+.tabs{background:#1b3c66} .tabs button{white-space:nowrap;padding:7px 3px;flex:1 1 auto}

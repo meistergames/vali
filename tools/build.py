@@ -3,7 +3,7 @@ import os, shutil, hashlib
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 rd = lambda p: open(os.path.join(R, p), encoding='utf-8').read()
 t = rd('src/index.html')
-for k, v in [('/*CSS*/', rd('src/style.css')), ('/*ENGINE*/', rd('src/engine.js')), ('/*APP*/', rd('src/view.js') + '\n' + rd('src/models.js') + '\n' + rd('src/ui.js'))]:
+for k, v in [('/*CSS*/', rd('src/style.css')), ('/*ENGINE*/', rd('src/engine.js')), ('/*APP*/', rd('src/view.js') + '\n' + rd('src/models.js') + '\n' + rd('src/sound.js') + '\n' + rd('src/ui.js'))]:
     assert t.count(k) == 1, k
     t = t.replace(k, v)
 head = ('<!doctype html>\n<html lang="tr">\n<head>\n<meta charset="utf-8">\n'

@@ -158,4 +158,16 @@ assert(up.proj, 'taşınan kayıtta görev başlamalı');
   assert(V.cheat(H2, 'Padişah').done && H2.money === 1e7, 'PADISAH'); assert(V.cheat(H2, 'mimar').done && V.lockYear(H2) === 9999, 'MIMAR'); assert(V.cheat(H2, 'bayram').done && V.avgHap(H2) === 100, 'BAYRAM'); V.cheat(H2, 'ARAZİ'); assert(H2.own.every(Boolean), 'ARAZI'); V.cheat(H2, 'ambar');
   const y = V.yearOf(H2); assert(V.cheat(H2, 'zaman').done && V.yearOf(H2) === y + 10, 'ZAMAN'); V.cheat(H2, 'nazar'); H2.money = 0; for (let d = 0; d < 65; d++) V.step(H2); assert(H2.money >= 1e7 && V.avgHap(H2) === 100, 'kalıcı hileler');
   V.cheat(H2, 'padisah'); V.cheat(H2, 'mimar'); assert(!H2.cheat.money && V.lockYear(H2) === V.yearOf(H2), 'hile kapanır'); const u = V.deserialize(V.serialize(H2)); assert(u && u.hile === H2.hile, 'kayıt'); }
+// Büyüdükçe denge: ilk yıllar kolay, merkez payı kazancı hiçbir zaman tersine çevirmez, görünen fiyat ödenen fiyattır
+{ const E = V.newGame({ seed: 5 }); E.day = 360 * 4; assert(V.tight(E, 5000) === 0 && V.priceOf(E, 300) === 300, 'kolay başlangıç'); E.day = 360 * 40; assert(V.tight(E, 8000) === 1 && V.centerCut(E, 8000, -50) === 0, 'tam denge');
+  let last = 0; for (let s = 50; s < 40000; s *= 1.3) { const net = s - V.centerCut(E, 8000, s); assert(net > last, 'çok kazanan daha çok elinde tutar'); last = net; }
+  E.pl = 1.5; E.gov = { x: 10, y: 48 }; E.own.fill(1); const i = [...E.t.keys()].find(k => E.t[k] === V.T_GRASS && !E.r[k] && k % 96 > 20); const m = E.money; assert(V.apply(E, 'police', [i]).done && m - E.money === V.priceOf(E, V.SVD.police.cost), 'fiyat düzeyi'); }
+// Fermanlar, mahalleler, eskime
+{ const Q = V.deserialize(V.serialize(G)); Q.ferman = {}; Q.itibar = 60; Q.opt.disasters = false; for (let d = 0; d < 30; d++) V.step(Q);
+  assert(V.ferman(Q, 'bekci').on && V.ferman(Q, 'pazar').on && V.ferman(Q, 'tohum').err, 'itibara göre ferman sayısı'); assert(V.ferman(Q, 'yesil').err, 'yılı gelmemiş ferman'); for (let d = 0; d < 30; d++) V.step(Q);
+  assert(Q.last.exp.ferman > 0 && Q.hf.e.ferman === 13, 'ferman gideri ve etkisi'); const it = Q.itibar; V.ferman(Q, 'pazar'); assert(Q.itibar === it - 3 && !V.has(Q, 'pazar'), 'erken vazgeçme');
+  const P = V.totals(Q).P, L = V.quarters(Q); assert(L.reduce((a, q) => a + q.P, 0) === P, 'mahallelerin toplamı şehrin nüfusu'); for (const g of V.GRP) assert(L.reduce((a, q) => a + (q.g[g] ? q.g[g].n : 0), 0) === Q.grp[g], 'grup toplamı ' + g);
+  assert(Math.abs(L.reduce((a, q) => a + q.P * q.hap, 0) / P - V.avgHap(Q)) < 3, 'mahalle memnuniyetinin ortalaması');
+  assert(!V.wornList(Q).length || Q.day > 360 * 15, 'yeni bina eski değil'); for (const k in Q.yb) Q.yb[k] = Q.day - 360 * 70; V.touch(Q); const w = V.wornList(Q), u0 = V.cache(Q).upExtra; assert(w.length > 0 && V.cache(Q).worn === w.length, 'eskiyen binalar'); Q.money = 1e6;
+  const r = V.renew(Q, null, true); assert(r.n === w.length && Q.money === 1e6 - r.cost && !V.wornList(Q).length && V.cache(Q).upExtra <= u0, 'yenileme'); assert(V.deserialize(V.serialize(Q)).yb, 'kayıt'); }
 console.log('özellik testleri tamam · kömür', Math.round(G.res.komur), '· itibar', G.itibar);

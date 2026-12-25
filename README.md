@@ -148,3 +148,12 @@ Kod © Mehmet. Three.js © three.js yazarları, MIT lisansı (`vendor/three/LICE
 ## Sürüm 0.16: hile kodları
 - Menü'deki sürüm yazısına 7 kez dokununca açılır (`CHEATS`, `engine.js`). HAZINE, PADISAH, AMBAR, BAYRAM, MIMAR, ARAZI, GOREV, ZAMAN, NAZAR.
 - PADISAH, BAYRAM ve MIMAR aç/kapa çalışır (`G.cheat`, kayda yazılır). Kullanım sayısı `G.hile`; menüde "hileli şehir" yazar.
+
+## Sürüm 0.17: denge, fermanlar, mahalleler, eskime, ses, yedek
+- **Para dengesi** (`B.ease`, `tight`): ilk 5 yıl kolay, 20. yıla kadar ve şehir büyüdükçe devreye girer. Aylık fazladan merkeze dilimli pay gider (`centerCut`), inşaat fiyatları en çok iki katına çıkar (`G.pl`; bütün bedeller `priceOf`tan geçer). Eski kayıtlar 15 yılda yavaşça geçer (`G.eco0`).
+- **Fermanlar** (`FERMAN`, `G.ferman`): on kararname; aynı anda kaç tane olacağı itibara bağlı. İlk yıl içinde vazgeçmek itibar −3.
+- **Mahalleler** (`quarterMap`, `living`, `census`, `quarters`): sınırlar tohumdan gelir ve değişmez. Gruplar evlere aradıkları yere göre dağılır, toplamları `G.grp` ile aynıdır. Her grubun memnuniyeti yaşadığı yerin hizmetinden ve komşularından hesaplanır (`feel`, `NEAR`). Mahalle katmanı, adlar, ad değiştirme.
+- **Eskime** (`B.wear`, `LIFE`, `G.yb`): binalar ömrü dolunca yavaşça verim kaybeder, yıkılmaz. Tek tek, toplu ya da kendiliğinden yenileme; Eskime katmanı.
+- **Ses** (`src/sound.js`): bütün sesler ve beş dönemin müziği WebAudio ile hesaplanır, dosya yok. Kameranın baktığı yere göre değişir (`soundScene`).
+- **Yedek**: Menü › Bu şehri dosyaya kaydet; ana menü › Kayıtlar › Dosyadan aç.
+- Düzeltme: itfaiyenin söndürdüğü yangında grupların toplamı nüfustan kopuyordu.

@@ -81,10 +81,11 @@ const B = {
   ],
   maxTax: 25,
   /* Kolay başlangıçtan dengeye: ilk 5 yıl hiçbiri yok, 20. yıla kadar yavaşça devreye girer ve şehrin büyüklüğüyle artar (tight).
-     share: aylık fazlanın merkeze giden payı, [az kazanan şehir, kişi başı fazla 'rich' olunca] · price: inşaat fiyatlarına en çok eklenen kat (1 = iki katı) */
-  ease: { from: 5, to: 20, p0: 200, p1: 8000, share: [0.1, 0.7], rich: 0.5, price: 1 },
+     share: aylık fazlanın merkeze giden payı dilimlidir: ilk kuruştan [0], kişi başı fazla büyüdükçe son kuruştan [1]'e yaklaşır
+     (rich: dilimin genişliği, kişi başı). Hep 1'den küçük olduğu için daha çok kazanan her zaman daha çok elinde tutar · price: inşaat fiyatlarına en çok eklenen kat (1 = iki katı) */
+  ease: { from: 5, to: 20, p0: 200, p1: 8000, share: [0.1, 0.85], rich: 0.12, price: 1 },
   /* Eskime: life yıl sorunsuz; sonraki life × 0,6 yılda çıktı ve kapsam azalır, bakım artar. renew: yenileme bedeli (kuruluş + yükseltme değerinin payı) */
-  wear: { life: 40, late: 0.6, out: 0.35, rad: 0.2, up: 0.3, renew: 0.35 },
+  wear: { life: 40, late: 0.6, out: 0.3, rad: 0.2, up: 0.1, renew: 0.2 },
   itibarSlots: [0, 45, 70, 90],      // aynı anda kaç ferman yürürlükte olabilir: her eşik bir tane
 };
 /* Hizmet ömrü (yıl): burada olmayanlar B.wear.life; 0 = eskimez (eserler, set) */
@@ -297,6 +298,7 @@ const yearOf = (G) => G.startYear + Math.floor(G.day / DAYS_PER_MONTH / 12);
 
 /* 0 = kolay başlangıç, 1 = tam denge */
 function tight(G, P) { const e = B.ease; return ramp((G.day - (G.eco0 || 0)) / 360, e.from, e.to) * Math.sqrt(ramp(P, e.p0, e.p1)); }
+function centerCut(G, P, s) { const [a, m] = B.ease.share, r = P * B.ease.rich; return s > 0 && r > 0 ? tight(G, P) * (a * s + (m - a) * (s - r * (1 - Math.exp(-s / r)))) : 0; }
 /* İnşaat fiyat düzeyi: her ocakta yenilenir (G.pl). Ekranda görünen ve ödenen her inşaat bedeli priceOf'tan geçer. */
 const priceMul = (G) => (G.pl || 1) * fv(G, 'imar', 'price');
 function priceOf(G, v) { const m = priceMul(G); if (m === 1 || !v) return v; const x = v * m; return x >= 200 ? Math.round(x / 10) * 10 : Math.max(1, Math.round(x)); }
@@ -1209,7 +1211,7 @@ const CHEATS = {
   MIMAR: ['Bütün binalar ve yollar açık (aç/kapa)', (G) => { const t = flip(G, 'all', 'Bütün binalar açıldı: yıl, nüfus ve görev beklemez.', 'Bina kilitleri geri geldi.'); if (G.cheat.all) { addRailStub(G); touch(G); } return t; }],
   ARAZI: ['Bütün harita senin', (G) => { if (!G.own || G.own.every(Boolean)) return { err: 'Bütün arazi zaten şehrin.' }; for (const a of G.areas || []) a.own = 1; G.own.fill(1); touch(G); return 'Haritanın tamamı artık şehrin.'; }],
   GOREV: ['Süren görevi hemen bitirir', (G) => { if (!G.proj) return { err: 'Şu an görev yok.' }; const m = G.multi.find(q => q.k === S_SITE); if (!m) return { err: 'Önce şantiyeyi kur, sonra kodu yaz.' }; const n = projOf(G).name; finishProject(G, m); return n + ' bir gecede bitti.'; }],
-  ZAMAN: ['Takvim 10 yıl ileri', (G) => { const D = 3600; G.day += D; if (G.proj) { G.proj.start += D; G.proj.due += D; } if (G.req) G.req.due += D; if (G.raceUntil) G.raceUntil += D; if (G.ev) G.ev.until += D; for (const k in G.bon || {}) G.bon[k].until += D; for (const k in G.mark || {}) G.mark[k].until += D; return `Takvim ${yearOf(G)} yılına geldi, şehir aynı kaldı.`; }],
+  ZAMAN: ['Takvim 10 yıl ileri', (G) => { const D = 3600; G.day += D; if (G.proj) { G.proj.start += D; G.proj.due += D; } if (G.req) G.req.due += D; if (G.raceUntil) G.raceUntil += D; if (G.ev) G.ev.until += D; for (const k in G.bon || {}) G.bon[k].until += D; for (const k in G.yb || {}) G.yb[k] += D; for (const k in G.ferman || {}) G.ferman[k] += D; if (G.reqAt) G.reqAt += D; if (G.unrestAt) G.unrestAt += D; for (const k in G.mark || {}) G.mark[k].until += D; return `Takvim ${yearOf(G)} yılına geldi, şehir aynı kaldı.`; }],
   NAZAR: ['Şehre bir afet gönderir', (G) => { const T = totals(G), n = G.msgs.length; for (const k of ['fire', 'flood', 'plague'].sort(() => Math.random() - 0.5)) { disasters(G, T, cache(G), k); if (G.msgs.length > n) return 'Nazar değdi!'; } return { err: 'Şehir daha çok küçük, nazar değmedi.' }; }],
 };
 function flip(G, k, on, off) { G.cheat = G.cheat || {}; G.cheat[k] = G.cheat[k] ? 0 : 1; keepCheats(G); return G.cheat[k] ? on : off; }
@@ -1374,7 +1376,7 @@ function monthEnd(G) {
   // Eskime yılda bir yenilenir; kendiliğinden yenileme açıksa her ay hazinenin elverdiği kadarı yapılır
   if (dateOf(G).month === 0) touch(G);
   let renewed = 0;
-  if (G.opt.renew && cache(G).worn) { const keep = Math.max(1000, 3 * Object.values(G.last.exp).reduce((a, b) => a + b, 0) - 3 * (G.last.exp.renew || 0)); renewed = renew(G, null, true, Math.max(0, G.money - keep)).cost; }
+  if (G.opt.renew && cache(G).worn) { const keep = Math.max(500, Object.values(G.last.exp).reduce((a, b) => a + b, 0) - (G.last.exp.renew || 0)); renewed = renew(G, null, true, Math.max(0, G.money - keep)).cost; }
   const T = totals(G), c = cache(G), P = T.P;
   const emp = {}; for (const g of GRP) emp[g] = g === 'v' ? G.grp.v : Math.min(G.grp[g], T.jobs[g]);
   const ec = emp.c, ei = emp.i;
@@ -1467,8 +1469,8 @@ function monthEnd(G) {
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   // Merkeze giden pay: yalnızca ay fazla verdiyse, büyüyen şehirde artan oranda
   const surplus = sum(inc) - sum(exp); exp.renew = renewed;
-  const shareRate = tight(G, P) * (B.ease.share[0] + (B.ease.share[1] - B.ease.share[0]) * clamp(P ? surplus / (P * B.ease.rich) : 0, 0, 1));
-  exp.share = Math.max(0, surplus) * shareRate;
+  const cut = centerCut(G, P, surplus), shareRate = surplus > 0 ? cut / surplus : 0;
+  exp.share = cut;
   const netMoney = surplus - exp.share - renewed;
   if (G.gov) G.money += netMoney;
   // Bölge talebi: memnun, itibarlı ve bağlantılı şehir çevresinde ün kazanır
@@ -1796,7 +1798,7 @@ function deserialize(s) {
   return G;
 }
 
-const API = { quarterMap, quarterOf, quarterName, quarters, living, census, homeHap, wearOf, wOut, wRad, wUp, lifeOf, wornList, renew, renewCost, FERMAN, ferman, fermanCost, fermanSlots, fermanWord, has, priceOf, priceMul, tight, cheat, CHEATS, freeBuild, lockYear, farmUp, farmYield, farmTechOf, projOf, REQ, bulkRoad, invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
+const API = { centerCut, quarterMap, quarterOf, quarterName, quarters, living, census, homeHap, wearOf, wOut, wRad, wUp, lifeOf, wornList, renew, renewCost, FERMAN, ferman, fermanCost, fermanSlots, fermanWord, has, priceOf, priceMul, tight, cheat, CHEATS, freeBuild, lockYear, farmUp, farmYield, farmTechOf, projOf, REQ, bulkRoad, invest, upgradeAmbar, ambarNext, employ, staffOf, stockCap, buyMul, S_DEPO, S_MARANGOZ, S_DOKUM, traffic, S_FAYTON, S_ATOLYE, S_HAN, S_SANAYI, S_AVM, S_LOJ, S_TIYATRO, S_SAHA, S_SINEMA, S_TAPINAK, S_KIZKULE, S_SARAY, S_GOZCU, loanLimit, loanPay, loanRate, takeLoan, payLoan, ensureRock, S_METRO, S_RECYCLE, S_NUCLEAR, S_TECH, S_SOLAR, S_WIND, S_VFARM, S_FUSION, RADM, landPrice, areaAt, enlarge, S_BUS, S_CEMENT, S_LYCEUM, S_HOSPITAL, S_GAS, GRP, GRP_NAME, UP, upInfo, upgrade, lvOf, S_RANCH, S_POWER, S_HYDRO, S_FACTORY, S_TRAM, S_DUMP, genMap, VERSION, B, SVD, PROJECTS, hippoIncome, LANDMARK, autoRoads, S_PSTATION, S_FSTATION, S_PORT, S_PIER, S_SMALLSQ, S_BIGSQ, S_HIPPO, S_FIRE, S_LEVEE, S_MILL, S_BARRACKS, isMultiCode, multiTiles, disasters, riskOf, RES, RES_NAME, MONTHS, DAYS_PER_MONTH, T_GRASS, T_WATER, T_FOREST, T_ROCK, Z_RES, Z_FARM, Z_COM,
   S_FOUNTAIN, S_POLICE, S_SCHOOL, S_CLINIC, S_LUMBER, S_QUARRY, S_COAL, S_IRON, S_GOV, S_SQUARE, S_SITE, S_LANDMARK, D_COAL, D_IRON, CODE2KEY, TOOLS,
   newGame, step, quote, apply, totals, cache, touch, avgHap, dateOf, dateText, yearOf, serialize, deserialize, upgradeSave, govTiles, multiAt, neigh4, idx, hash2, fbm,
   resourceFactor, needsText };

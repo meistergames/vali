@@ -15,6 +15,9 @@ numbers close to historical reality. Landscape only, phone first, stylised 3D. D
 - Look: shader extras live at the end of `view.js` (`dress(mat, U, kind)`, `waterMaterial`); day/night, seasons and fog in `sky3`. No post-processing (phone GPU).
 - `src/models.js`: merged low-poly models for buildings (`BUILDINGS`), vehicles and people (`MOVERS`); material codes are listed at its top.
   `bmodel()` adds a building to the list `BL`; `packBuildings()` sends only visible ones to the GPU, far ones as the lite variant (`name~`).
+- `src/sound.js`: all audio is synthesised (WebAudio, no files); `Ses` is the glue, `soundScene()` in `ui.js` describes what the camera sees.
+- Every construction price shown or paid must go through `priceOf(G, base)`; building output/upkeep in panels must include wear (`wOut`, `wRad`, `wUp`).
+- Quarters: `quarters(G)` is the only source for "who lives where"; totals always equal `G.grp`. `feel()` computes happiness factors for the city and for one quarter.
 - Traffic in `view.js` (`syncAgents`/`stepAgents`): vehicle count per road tile comes from the engine's `c.jam` (same number as the traffic layer), lanes from the road class.
 - `public/thumbs.webp` (building cards) is rendered from the game itself: after adding a building or changing its model run
   `node tools/thumbs.js` (needs `web/` served on localhost:8765), then build again. Order = `THUMBS` in `ui.js`.
