@@ -67,8 +67,9 @@ function createSound(ctx) {
   };
 
   /* ---------- çalgılar: her nota bir kez hesaplanır, sonra örnek olarak çalınır ---------- */
-  const NOTE = new Map();
+  const NOTE = new Map(), NR = 24000;
   function sample(inst, m) {
+    const SR = NR;
     const key = inst + m; let b = NOTE.get(key); if (b) return b;
     const f = mtof(m), L = { ud: 2.2, piano: 3.2, vib: 3, ep: 2.8, bass: 1.6, bell: 3.6 }[inst], n = Math.floor(SR * L); b = ctx.createBuffer(1, n, SR); const d = b.getChannelData(0), w = 2 * Math.PI * f / SR;
     if (inst === 'ud' || inst === 'bass') {      // çekilmiş tel (Karplus–Strong), kesirli gecikmeyle akortlu
@@ -77,13 +78,10 @@ function createSound(ctx) {
       for (let k = 0; k < n; k++) { const a = buf[p], q = buf[(p + 1) % M], v = q * (1 - fr) + a * fr; buf[p] = 0; const y = (v + prev) * 0.5 * dec; prev = v; buf[p] = y; d[k] = v; p = (p + 1) % M; }
     } else {
       const part = { piano: [[1, 1, 1.5], [2.001, 0.42, 1.1], [3.004, 0.22, 0.8], [4.01, 0.1, 0.55], [5.02, 0.05, 0.4], [6.03, 0.03, 0.3]], vib: [[1, 1, 1.4], [3.98, 0.28, 0.4], [9.9, 0.05, 0.09]], bell: [[1, 1, 2], [2, 0.3, 1.4], [3.01, 0.12, 0.8]] }[inst];
-      for (let k = 0; k < n; k++) {
-        const t = k / SR; let v = 0;
-        if (inst === 'ep') v = Math.sin(w * k + 1.5 * Math.exp(-t * 5) * Math.sin(w * k) + 0.22 * Math.exp(-t * 16) * Math.sin(w * 14 * k)) * Math.exp(-t * 1.7);
-        else for (const [h, a, s] of part) if (f * h < SR / 2.3) v += a * Math.sin(w * h * k) * Math.exp(-t / s * 1.9);
-        if (inst === 'vib') v *= 1 + 0.18 * Math.sin(2 * Math.PI * 4.6 * t);
-        d[k] = v * Math.min(1, t / (inst === 'bell' ? 0.02 : 0.004));
-      }
+      if (inst === 'ep') for (let k = 0; k < n; k++) { const t = k / SR; d[k] = Math.sin(w * k + 1.5 * Math.exp(-t * 5) * Math.sin(w * k) + (t < 0.4 ? 0.22 * Math.exp(-t * 16) * Math.sin(w * 14 * k) : 0)) * Math.exp(-t * 1.7); }
+      else for (const [h, a, s] of part) { if (f * h > SR / 2.3) continue; const r = Math.exp(-1.9 / (s * SR)), c = 2 * r * Math.cos(w * h), q = r * r; let y1 = 0, y2 = -a * Math.sin(w * h) / r; for (let k = 0; k < n; k++) { d[k] += y1; const y = c * y1 - q * y2; y2 = y1; y1 = y; } }
+      if (inst === 'vib') for (let k = 0; k < n; k++) d[k] *= 1 + 0.18 * Math.sin(2 * Math.PI * 4.6 * k / SR);
+      const at = SR * (inst === 'bell' ? 0.02 : 0.004); for (let k = 0; k < at; k++) d[k] *= k / at;
     }
     let mx = 0; for (let k = 0; k < n; k++) mx = Math.max(mx, Math.abs(d[k])); const f0 = Math.floor(SR * 0.25); for (let k = 0; k < n; k++) d[k] *= 0.5 / mx * Math.min(1, (n - k) / f0);
     NOTE.set(key, b); return b;
@@ -113,7 +111,11 @@ function createSound(ctx) {
       ch: [[41, 60, 64, 69], [43, 59, 62, 69], [40, 59, 64, 67], [45, 60, 64, 71]],
       ph: [[[84, 2], [79, 2], [81, 3], [null, 1], [83, 2], [79, 2], [76, 4]], [[null, 2], [76, 1], [79, 1], [83, 4], [81, 2], [76, 2], [72, 3], [null, 1]]] },
   ];
-  let song = null, rest = 3;
+  let song = null, rest = 3, prep = null;
+  function needs(e) {      // [çalgı, nota] listesi
+    const L = new Set(), low = e.lead === 'ud' || e.lead === 'piano' ? e.lead : 'bass', ch = e.lead === 'vib' ? 'piano' : e.lead; for (const c of e.ch) { for (const d of e.lead === 'ud' ? [0, 12] : e.lead === 'vib' ? [0, 7, 9, 12] : [0]) L.add(low + ':' + (c[0] + d)); L.add('bass:' + e.ch[0][0]); for (const m of c.slice(1)) { L.add(ch + ':' + m); if (e.lead === 'bell') L.add('bell:' + (m + 12)); } } for (const h of e.ph) for (const [m] of h) if (m != null) L.add(e.lead + ':' + m);
+    return [...L].map(x => x.split(':'));
+  }
   function startSong(year, t) { const e = T.find(x => year < x.until); song = { e, t: t + 0.2, bar: 0, bars: 4 * (4 + (Math.random() * 2 | 0)), ord: [] }; }
   function writeBar() {      // bir ölçü ileri yaz
     const { e } = song, b = 60 / e.bpm, B = e.beats, k = song.bar, c = e.ch[k % 4], t = song.t, h = () => rnd(-0.012, 0.012), last = k >= song.bars;
@@ -152,7 +154,7 @@ function createSound(ctx) {
         every('hoof', 7, old && s.road > 0.05, (t) => S.hoof(t, near), dt); every('car', 6 / (0.5 + (s.jam || 0) * 2), !old && s.road > 0.05, (t) => S.car(t, s.year), dt); every('horn', 24, !old && s.year < 2035 && s.jam > 0.7 && day, (t) => S.horn(t, s.year), dt);
         every('hammer', 5, s.works > 0 && day, (t) => Math.random() < 0.75 ? S.hammer(t) : S.saw(t), dt); every('gull', 14, day && s.water > 0.35, S.gull, dt); every('train', 38, s.train && s.rail > 0, (t) => s.year < 1950 ? S.steam(t) : S.diesel(t, s.year), dt);
       }
-      if (vol.m > 0 && s.music) { if (!song) { rest -= dt; if (rest <= 0) startSong(s.year, now()); } } else if (!s.music) { song = null; }
+      if (vol.m > 0 && s.music) { if (!song) { rest -= dt; if (rest <= 0) { if (!prep || prep.y !== s.year) { const e = T.find(x => s.year < x.until); prep = prep && prep.e === e ? prep : { e, L: needs(e) }; prep.y = s.year; } const x = prep.L.pop(); if (x) sample(x[0], +x[1]); else { prep = null; startSong(s.year, now()); } } } } else if (!s.music) { song = null; }
       while (song && song.t < now() + 1.2) { if (song.t < now()) song.t = now() + 0.1; writeBar(); }
     },
   };
@@ -160,14 +162,14 @@ function createSound(ctx) {
 
 /* Oyuna bağlanan kısım: ilk dokunuşta açılır, uygulama arkadayken susar */
 const Ses = {
-  s: null, t: 0, v: (() => { try { const v = JSON.parse(localStorage.getItem('vali.ses')); if (v && v.m >= 0 && v.s >= 0) return v; } catch (e) { /* ilk açılış */ } return { m: 0.5, s: 0.7 }; })(),
+  s: null, c: null, t: 0, v: (() => { try { const v = JSON.parse(localStorage.getItem('vali.ses')); if (v && v.m >= 0 && v.s >= 0) return v; } catch (e) { /* ilk açılış */ } return { m: 0.5, s: 0.7 }; })(),
   unlock() {
     const AC = self.AudioContext || self.webkitAudioContext; if (!AC || (!this.v.m && !this.v.s)) return;
-    try { if (!this.s) { this.s = createSound(new AC({ latencyHint: 'playback' })); this.s.volume(this.v.m, this.v.s); } if (this.s.ctx.state !== 'running' && !document.hidden) this.s.ctx.resume(); } catch (e) { this.s = null; }
+    try { if (!this.c) { const c = this.c = new AC({ latencyHint: 'playback' }); setTimeout(() => { try { this.s = createSound(c); this.s.volume(this.v.m, this.v.s); } catch (e) { this.s = null; } }, 900); } if (this.c.state !== 'running' && !document.hidden) this.c.resume(); } catch (e) { this.s = null; }
   },
-  set(k, x) { this.v[k] = x; try { localStorage.setItem('vali.ses', JSON.stringify(this.v)); } catch (e) { /* depo kapalı */ } this.unlock(); if (this.s) { this.s.volume(this.v.m, this.v.s); if (!this.v.m && !this.v.s) this.s.ctx.suspend(); } },
+  set(k, x) { this.v[k] = x; try { localStorage.setItem('vali.ses', JSON.stringify(this.v)); } catch (e) { /* depo kapalı */ } this.unlock(); if (this.s) { this.s.volume(this.v.m, this.v.s); if (!this.v.m && !this.v.s) this.c.suspend(); } },
   fx(k) { if (this.s && this.s.ctx.state === 'running') this.s.fx(k); },
   tick(dt, scene) { if (!this.s || this.s.ctx.state !== 'running') return; this.t += dt; if (this.t < 0.25) return; const d = this.t; this.t = 0; this.s.scene(scene()); this.s.tick(d); },
 };
 document.addEventListener('pointerdown', () => Ses.unlock(), { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (!Ses.s) return; if (document.hidden) Ses.s.ctx.suspend(); else Ses.unlock(); });
+document.addEventListener('visibilitychange', () => { if (!Ses.c) return; if (document.hidden) Ses.c.suspend(); else Ses.unlock(); });
