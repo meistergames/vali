@@ -178,9 +178,9 @@ async def main():
         assert await pg.evaluate('()=>__vali.G().r.filter(Boolean).length') == cnt, 'kaydırma yol yapmamalı'
         if await pg.is_visible('#plan'): await pg.click('#plan .no')   # yavaş makinede uzun basma sayılabilir, yine de onaysız yapılmaz
         # İki dokunuşla plan, ✓ ile inşa
-        await touch('touchStart', [(430, 300)]); await touch('touchEnd', [])
+        await asyncio.gather(touch('touchStart', [(430, 300)]), touch('touchEnd', []))      # kısa dokunuş: ikisi beklemeden gönderilir
         await pg.wait_for_timeout(120)
-        await touch('touchStart', [(560, 300)]); await touch('touchEnd', [])
+        await asyncio.gather(touch('touchStart', [(560, 300)]), touch('touchEnd', []))      # kısa dokunuş: ikisi beklemeden gönderilir
         await pg.wait_for_timeout(150); await shot('10c-tap-plan')
         assert await pg.is_visible('#plan'), 'iki dokunuştan sonra plan çıkmalı'
         m0 = await pg.evaluate('()=>__vali.G().money')

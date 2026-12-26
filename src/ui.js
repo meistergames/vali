@@ -877,11 +877,11 @@ function bindInput() {
       // Tek parmakla sürüklemek her zaman haritayı kaydırır. İnşa araçlarında:
       // dokun = başlangıç/bitiş noktası, basılı tut ve sürükle = alan çiz. Fareyle doğrudan çizilir.
       const build = tool !== 'pan', mouse = e.pointerType === 'mouse';
-      gesture = { mode: build && mouse ? 'paint' : 'pan', build, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, a: tile, b: tile, t0: performance.now() };
+      gesture = { mode: build && mouse ? 'paint' : 'pan', build, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, a: tile, b: tile, ts: e.timeStamp };
       if (gesture.mode === 'paint') showDraft(tile, tile);
       else if (build) gesture.timer = setTimeout(() => {
         if (gesture && gesture.mode === 'pan' && !gesture.moved && pts.size === 1 && tile >= 0) {
-          gesture.mode = 'paint'; anchor = -1; if (navigator.vibrate) navigator.vibrate(12); showDraft(tile, tile);
+          gesture.mode = 'paint'; gesture.held = 1; gesture.anc = anchor; anchor = -1; if (navigator.vibrate) navigator.vibrate(12); showDraft(tile, tile);
         }
       }, 450);
     } else if (pts.size === 2) {
@@ -914,7 +914,9 @@ function bindInput() {
     closeFlyout();
     if (gesture && gesture.timer) clearTimeout(gesture.timer);
     const up = e.type === 'pointerup' && pts.size === 0 && gesture;
-    if (up && gesture.mode === 'paint') setPlan(gesture.a, gesture.b);
+    // Telefon o an yavaşsa kısa dokunuş uzun basma sanılabilir: gerçek süreye bakılır
+    if (up && gesture.held && gesture.a === gesture.b && e.timeStamp - gesture.ts < 400) { anchor = gesture.anc; tapBuild(gesture.a); }
+    else if (up && gesture.mode === 'paint') setPlan(gesture.a, gesture.b);
     else if (up && gesture.mode === 'pan' && !gesture.moved) {
       const t = view.tileAt(e.clientX, e.clientY);
       if (gesture.build) tapBuild(t); else inspect(t);
